@@ -1,8 +1,9 @@
-import { TIMELINES, HELP, LEADERBOARD_METRICS, loadWorkbook, cell, playerId, isMissing, sortRows, sortSquadRows, seasonLineups, seasonTitles, titleSeasons, formatSeason, academyPlayer, titleCase, awardTitle, youthId, linkedYouthTable, profileChartScale, statisticHighs } from "./data.js";
+import { TIMELINES, HELP, LEADERBOARD_METRICS, loadWorkbook, cell, playerId, isMissing, sortRows, sortSquadRows, seasonLineups, seasonTitles, titleSeasons, formatSeason, academyPlayer, titleCase, awardTitle, youthId, linkedYouthTable, profileChartScale, statisticHighs, positionalRatingGroup } from "./data.js";
 import { nationCode, nationFlag, nationName } from "./sandbox/nations.js";
-import { competitionGroup, createCellFormatter } from "./formatting.js";
+import { competitionGroup, createCellFormatter, ratingStyle } from "./formatting.js";
 import { clubPlayersForSandbox } from "./sandbox-roster.js";
-import { buildMovementHistories, applyActiveYears, applySeasonStartAges } from "./movements.js";
+import { buildMovementHistories, applyActiveYears, applySeasonEndAges } from "./movements.js";
+import { playerSnapshots } from "./season-snapshots.js";
 
 const view = document.querySelector("#view");
 const status = document.querySelector("#status");
@@ -472,7 +473,7 @@ function profileStats(record, table, target, career = false) {
   const formatter = createCellFormatter(table);
   const labels = { MR: "Average Match Rating", "Inj Wks": "Weeks Injured", CV: "Change in Value", CW: "Change in Wage", Gr: "Growth" };
   const groups = career ? [["Career Stats", ["AP", "GL", "AS", "CS", "MR", "GL/G", "AS/G", "CS%"]]] : [
-    ["Attributes", ["Positions", "Age at Season Start", "SM", "WF", "Ovr", "Pot", "Gr"]],
+    ["Attributes", ["Positions", "Age at Season End", "SM", "WF", "Ovr", "Pot", "Gr"]],
     [formatSeason(table.sheet), ["AP", "GL", "AS", "CS", "MR", "GL/G", "AS/G", "CS%", "Inj Wks"]],
     ["Value", ["Val", "Wage", "CV", "CW"]],
   ];
@@ -502,6 +503,56 @@ function profileStats(record, table, target, career = false) {
     }
     if (list.childElementCount) { section.append(list); target.append(section); }
   }
+}
+
+function profileSnapshot(id, target) {
+  const snapshot = playerSnapshots.players[id];
+  if (!snapshot) return;
+  const latest = workbook[seasons.at(-1)];
+  const currentPosition = cell(findPlayerRow(latest, id), latest, "Pos1").text.trim();
+  const currentGroup = positionalRatingGroup(currentPosition);
+  const section = el("section", "detail-section player-snapshot");
+  section.append(el("h3", "", `Player Summary (${formatSeason(playerSnapshots.season)})`));
+  const source = el("p", "snapshot-source");
+  const link = el("a", "", "SoFIFA squad");
+  link.href = playerSnapshots.source;
+  link.target = "_blank";
+  link.rel = "noreferrer";
+  source.append("Source: ", link);
+  section.append(source);
+  const addRatings = (title, labels, values, activeGroup = null) => {
+    section.append(el("h4", "snapshot-heading", title));
+    const list = el("dl", "details snapshot-ratings");
+    labels.forEach((label, index) => {
+      const item = el("div");
+      Object.assign(item.style, ratingStyle(values[index]));
+      const term = el("dt", "", label);
+      if (label === activeGroup) {
+        const indicator = el("span", "current-position-indicator", "★");
+        indicator.setAttribute("role", "img");
+        indicator.setAttribute("aria-label", `Current primary position: ${currentPosition}`);
+        indicator.title = `Current primary position: ${currentPosition}`;
+        term.append(" ", indicator);
+      }
+      item.append(term, el("dd", "", String(values[index])));
+      list.append(item);
+    });
+    section.append(list);
+  };
+  addRatings("Summary Stats", snapshot.goalkeeper ? ["DIV", "HAN", "KIC", "REF", "SPD", "POS"] :
+    ["PAC", "SHO", "PAS", "DRI", "DEF", "PHY"], snapshot.stats);
+  if (!snapshot.goalkeeper) {
+    addRatings("Positional Ratings", ["FB", "CB", "DM", "CM", "WM", "AM", "ST", "WG"], snapshot.positions, currentGroup);
+  }
+  section.append(el("h4", "snapshot-heading", "Roles"));
+  if (snapshot.roles.length) {
+    const roles = el("ul", "snapshot-roles");
+    snapshot.roles.forEach(role => roles.append(el("li", "", role)));
+    section.append(roles);
+  } else {
+    section.append(el("p", "snapshot-source", "No roles recorded."));
+  }
+  target.append(section);
 }
 
 function profileMovements(id, target, season = null) {
@@ -739,7 +790,10 @@ function profile(id) {
     }
   }
   profileHonours(id, bioColumn, selectedProfilePeriod === "Total" ? null : selectedProfilePeriod);
-  if (selectedProfilePeriod === "Total") profileChart(seasonRecords, statsColumn);
+  if (selectedProfilePeriod === "Total") {
+    profileChart(seasonRecords, statsColumn);
+    profileSnapshot(id, statsColumn);
+  }
   profileMovements(id, statsColumn, selectedProfilePeriod === "Total" ? null : selectedProfilePeriod);
 }
 
@@ -952,7 +1006,7 @@ async function refreshData() {
   errorBox.hidden = true;
   try {
     const result = await loadWorkbook(message => { status.textContent = message; });
-    applySeasonStartAges(result.workbook, result.seasons);
+    applySeasonEndAges(result.workbook, result.seasons);
     const histories = buildMovementHistories(result.workbook, result.seasons);
     applyActiveYears(result.workbook, histories);
     workbook = result.workbook;

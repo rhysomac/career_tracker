@@ -32,6 +32,19 @@ export const HELP = {
 
 export const POSITION_ORDER = ["GK", "RB", "CB", "LB", "CDM", "RM", "CM", "LM", "CAM", "RW", "ST", "LW"];
 
+export function positionalRatingGroup(position) {
+  return ({
+    RB: "FB", LB: "FB", RWB: "FB", LWB: "FB", FB: "FB",
+    CB: "CB", RCB: "CB", LCB: "CB",
+    CDM: "DM", RDM: "DM", LDM: "DM", DM: "DM",
+    CM: "CM", RCM: "CM", LCM: "CM",
+    RM: "WM", LM: "WM", WM: "WM",
+    CAM: "AM", RAM: "AM", LAM: "AM", AM: "AM",
+    ST: "ST", RS: "ST", LS: "ST",
+    RW: "WG", LW: "WG", WG: "WG",
+  })[String(position ?? "").trim().toUpperCase()] || null;
+}
+
 export function titleCase(value) {
   const minor = new Set(["a", "an", "and", "as", "at", "by", "for", "from", "in", "of", "on", "or", "per", "the", "to", "with"]);
   return String(value).split(" ").map((word, index) =>

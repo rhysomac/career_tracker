@@ -5,16 +5,30 @@
 <h1>Data tests</h1>
 <pre id="results">Running…</pre>
 <script type="module">
-import { parseResponse, normalizeTable, sortRows, sortSquadRows, cell, playerId, FORMATION, POSITION_ORDER, TIMELINES, HELP, seasonLineups, seasonTitles, titleSeasons, formatSeason, createSeasonStatTimeline, academyPlayer, titleCase, awardTitle, linkedYouthTable, profileChartScale, statisticHighs } from "./data.js";
+import { parseResponse, normalizeTable, sortRows, sortSquadRows, cell, playerId, FORMATION, POSITION_ORDER, TIMELINES, HELP, seasonLineups, seasonTitles, titleSeasons, formatSeason, createSeasonStatTimeline, academyPlayer, titleCase, awardTitle, linkedYouthTable, profileChartScale, statisticHighs, positionalRatingGroup } from "./data.js";
 import { competitionGroup, createCellFormatter } from "./formatting.js";
 import { clubPlayersForSandbox } from "./sandbox-roster.js";
-import { spreadsheetDate, buildMovementHistories, applyActiveYears, applySeasonStartAges } from "./movements.js";
+import { spreadsheetDate, buildMovementHistories, applyActiveYears, applySeasonEndAges } from "./movements.js";
+import { playerSnapshots } from "./season-snapshots.js";
 import { FORMATION as BUILDER_FORMATION } from "./sandbox/model.js";
 const results = [];
 function test(name, check) {
   try { if (!check()) throw new Error("Assertion failed"); results.push(`PASS ${name}`); }
   catch (error) { results.push(`FAIL ${name}: ${error.message}`); }
 }
+test("Season-end player snapshots are complete and distinguish goalkeepers from outfielders", () => {
+  const snapshots = Object.values(playerSnapshots.players);
+  const ratings = values => values.every(value => Number.isInteger(value) && value >= 0 && value <= 99);
+  return playerSnapshots.season === "25/26" && snapshots.length === 37 &&
+    snapshots.filter(snapshot => snapshot.goalkeeper).length === 3 &&
+    snapshots.every(snapshot => snapshot.stats.length === 6 && ratings(snapshot.stats) &&
+      Array.isArray(snapshot.roles) && (snapshot.goalkeeper ? !snapshot.positions :
+        snapshot.positions.length === 8 && ratings(snapshot.positions))) &&
+    playerSnapshots.players[35].roles.length === 0 && !playerSnapshots.players[47];
+});
+test("Current positions map to their positional rating group without treating goalkeepers as outfielders", () =>
+  ["RB", "LB", "CB", "CDM", "CM", "RM", "LM", "CAM", "ST", "RW", "LW", "GK", ""]
+    .map(positionalRatingGroup).join("|") === "FB|FB|CB|DM|CM|WM|WM|AM|ST|WG|WG||");
 test("Age, numbered positions and injury tooltips use the requested labels", () =>
   ["Age", "AN", "Age Now"].every(label => HELP[label] === "Age") &&
   ["Pos", "Pos1"].every(label => HELP[label] === "Position 1") &&
@@ -57,15 +71,15 @@ test("Youth numbers join graduates to club IDs despite different names or numeri
   return linked.rows.map(row => playerId(row, linked)).join("|") === "41|42||" &&
     youth.columns.length === 2;
 });
-test("DOB sets July 1 season-start ages without reusing or changing seasonal sheet ages", () => {
+test("DOB sets June 30 season-end ages without reusing or changing seasonal sheet ages", () => {
   const workbook = {
     Players: fixture("Players", ["Cl #", "DOB"], [[1, "30/06/2000"], [2, "01/07/2000"], [3, "Date(2000,1,29)"], [5, "02/07/2000"]]),
     "26/27": fixture("26/27", ["Cl #", "AN", "DOB"], [[1, 999], [2, 999], [3, 999], [null, 999, "01/08/2010"], [4, 18], [5, 999]]),
     "25/26": fixture("25/26", ["Cl #"], [[1]]),
   };
-  applySeasonStartAges(workbook, ["25/26", "26/27"]);
-  return workbook["26/27"].rows.map(row => cell(row, workbook["26/27"], "Age at Season Start").value).join() === "26,26,26,15,,25" &&
-    cell(workbook["25/26"].rows[0], workbook["25/26"], "Age at Season Start").value === 25 &&
+  applySeasonEndAges(workbook, ["25/26", "26/27"]);
+  return workbook["26/27"].rows.map(row => cell(row, workbook["26/27"], "Age at Season End").value).join() === "27,26,27,16,,26" &&
+    cell(workbook["25/26"].rows[0], workbook["25/26"], "Age at Season End").value === 26 &&
     cell(workbook["26/27"].rows[0], workbook["26/27"], "AN").value === 999;
 });
 test("Count axes start at zero and use only integer ticks even with small counts", () =>

@@ -22,15 +22,15 @@ function dateText(value) {
   return `${String(date.getUTCDate()).padStart(2, "0")}/${String(date.getUTCMonth() + 1).padStart(2, "0")}/${date.getUTCFullYear()}`;
 }
 
-export function applySeasonStartAges(workbook, seasons) {
+export function applySeasonEndAges(workbook, seasons) {
   for (const season of seasons) {
     const table = workbook[season];
-    let column = table.columns.find(entry => entry.label === "Age at Season Start");
+    let column = table.columns.find(entry => entry.label === "Age at Season End");
     if (!column) {
-      column = { key: "__seasonStartAge", label: "Age at Season Start", type: "number" };
+      column = { key: "__seasonEndAge", label: "Age at Season End", type: "number" };
       table.columns.push(column);
     }
-    const year = 2000 + Number(season.split("/")[0]);
+    const year = 2001 + Number(season.split("/")[0]);
     for (const row of table.rows) {
       const id = playerId(row, table);
       const person = !academyPlayer(row, table) && id
@@ -41,10 +41,10 @@ export function applySeasonStartAges(workbook, seasons) {
         continue;
       }
       const timestamp = spreadsheetDate(dob);
-      if (timestamp === null) throw new Error(`Invalid DOB for season-start age in ${season}: ${dob}.`);
+      if (timestamp === null) throw new Error(`Invalid DOB for season-end age in ${season}: ${dob}.`);
       const birth = new Date(timestamp);
       const age = year - birth.getUTCFullYear() -
-        (birth.getUTCMonth() > 6 || (birth.getUTCMonth() === 6 && birth.getUTCDate() > 1) ? 1 : 0);
+        (birth.getUTCMonth() > 5 || (birth.getUTCMonth() === 5 && birth.getUTCDate() > 30) ? 1 : 0);
       row[column.key] = { value: age, text: String(age) };
     }
   }

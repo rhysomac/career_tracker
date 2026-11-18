@@ -5,6 +5,7 @@
 <h1>Profile rendering tests</h1>
 <pre id="results">Running...</pre>
 <script type="module">
+import { ratingStyle } from "./formatting.js";
 const results = [];
 const frame = document.createElement("iframe");
 frame.style.cssText = "width:1200px;height:900px;border:0";
@@ -63,7 +64,8 @@ addFields("Players", ["DOB", "Yrs Active", "Yt #"], [["01/01/2000", 999, "Y009"]
 fixtures.Youth = table(["Yt #", "Name"], [["Y001", "Old Champion Name"], ["Y009", "Old Test Name"], ["Y099", "Unlinked Youth"]]);
 const movementLabels = ["Join Date", "Join From", "Join Age", "Join Fee", "Join Type", "Dep Date", "Dep To", "Dep Age", "Dep Fee", "Dep Type"];
 fixtures.Start = table(["Cl #", "Name", ...movementLabels],
-  [[1, "Test Player", "Date(2025,0,1)", "Test Club", 25, "€1,200,000", "Transfer"]]);
+  [[1, "Test Player", "Date(2025,0,1)", "Test Club", 25, "€1,200,000", "Transfer"],
+    [34, "Snapshot Goalkeeper"], [35, "Missing Latest Position"], [47, "New Signing"]]);
 addFields("25/26", movementLabels, [["01/01/2025", "Test Club", 25, "€1,200,000", null, "01/07/2025", "Loan Club", 25, "€0", "Loan 6m"]]);
 addFields("26/27", movementLabels, [[null, null, null, null, null, "01/08/2026", "Second Loan Club", 26, "€0", "Loan 1yr"]]);
 addFields("25/26", ["SM", "WF"], [[3, 4]]);
@@ -216,6 +218,34 @@ try {
     doc.querySelector(".bio-header + .details").textContent.includes("180 cm") &&
     doc.querySelector(".bio-header + .details").textContent.includes("75 kg"), "Wrong bio layout"));
   test("Career performance heading is Career Stats", () => assert(stat("Appearances").closest("section").querySelector("h3").textContent === "Career Stats", "Wrong career heading"));
+  test("Career summary shows season, source, exact outfield ratings and roles", () => {
+    const snapshot = doc.querySelector(".player-snapshot");
+    const lists = snapshot.querySelectorAll(".snapshot-ratings");
+    assert(snapshot.querySelector("h3").textContent === "Player Summary (2025-26)" &&
+      snapshot.querySelector(".snapshot-heading").textContent === "Summary Stats" &&
+      snapshot.previousElementSibling.classList.contains("profile-chart") &&
+      snapshot.querySelector("a").href === "https://sofifa.com/squad/2611837" &&
+      [...lists[0].querySelectorAll("dt")].map(term => term.textContent).join() === "PAC,SHO,PAS,DRI,DEF,PHY" &&
+      [...lists[0].querySelectorAll("dd")].map(value => value.textContent).join() === "79,34,50,59,60,78" &&
+      [...lists[1].querySelectorAll("dt")].map(term => term.firstChild.textContent.trim()).join() === "FB,CB,DM,CM,WM,AM,ST,WG" &&
+      [...lists[1].querySelectorAll("dd")].map(value => value.textContent).join() === "62,64,60,54,57,53,52,55" &&
+      snapshot.querySelector(".snapshot-roles").textContent.includes("CB Defender +"),
+      "Snapshot data or labels incorrect");
+  });
+  test("Latest season's primary position is marked, not other positions", () => {
+    const markers = doc.querySelectorAll(".player-snapshot .current-position-indicator");
+    assert(markers.length === 1 && markers[0].parentElement.firstChild.textContent === "WM" &&
+      markers[0].getAttribute("aria-label") === "Current primary position: RM",
+      "Current primary position was not marked correctly");
+  });
+  test("Summary stats and positional ratings use the overall rating scale", () => {
+    const snapshot = doc.querySelector(".player-snapshot");
+    for (const item of snapshot.querySelectorAll(".snapshot-ratings > div")) {
+      const value = Number(item.querySelector("dd").textContent);
+      assert(item.style.backgroundColor === ratingStyle(value).backgroundColor, `Wrong colour for ${value}`);
+    }
+    assert(!snapshot.querySelector(".snapshot-roles li").style.backgroundColor, "Roles should not be coloured");
+  });
   test("Career highs carry a concise record badge", () => assert(
     stat("Appearances").querySelector(".record-badge")?.textContent === "Career Record" &&
     stat("Goals").querySelector(".record-badge")?.textContent === "Career Record", "Missing career records"));
@@ -262,14 +292,15 @@ try {
   test("Total Years active excludes both loans and replaces the old sheet total", () => assert(
     doc.querySelector(".profile-bio").textContent.includes("Years Active1.1") &&
     !doc.querySelector(".profile-bio").textContent.includes("999"), "Incorrect active total"));
-  test("Career Movements follows the timeline and spells out Years active", () => assert(
+  test("Career Movements follows the player summary and spells out Years active", () => assert(
     doc.querySelector(".profile-main > .profile-movements") &&
-    doc.querySelector(".profile-movements").previousElementSibling.classList.contains("profile-chart") &&
+    doc.querySelector(".profile-movements").previousElementSibling.classList.contains("player-snapshot") &&
     doc.querySelector(".profile-movements thead").textContent.includes("Years Active"), "Wrong movement layout or labels"));
   test("Movements has no routine footer disclaimer", () => assert(
     !doc.querySelector(".profile-movements > .profile-note"), "Unwanted movement footer"));
   test("Desktop layout has Bio and Stats in separate columns", () => assert(frame.contentWindow.getComputedStyle(doc.querySelector(".profile-layout")).gridTemplateColumns.split(" ").length === 2, "Not two columns"));
   choose(period(), "25/26");
+  test("Seasonal profiles do not show the career summary", () => assert(!doc.querySelector(".player-snapshot"), "Snapshot leaked into season"));
   test("Season movements include only events from July through June", () => assert(
     [...doc.querySelectorAll(".profile-movements tbody tr")].map(row => row.cells[1].textContent).join() === "01/07/2025,01/01/2026",
     "Movements leaked from another season"));
@@ -283,8 +314,8 @@ try {
     stat("Appearances").closest("section").querySelector("h3").textContent === "2025-26", "Wrong seasonal headings"));
   test("Season attributes use four columns, two rows and the exact field order", () => assert(
     [...doc.querySelectorAll(".profile-attributes dt")].map(term => term.textContent).join("|") ===
-      "Positions|Age at Season Start|Skill Moves|Weak Foot|Overall Rating|Potential|Growth" &&
-    stat("Age at Season Start").querySelector("dd").textContent === "25" &&
+      "Positions|Age at Season End|Skill Moves|Weak Foot|Overall Rating|Potential|Growth" &&
+    stat("Age at Season End").querySelector("dd").textContent === "26" &&
     frame.contentWindow.getComputedStyle(doc.querySelector(".profile-attributes")).gridTemplateColumns.split(" ").length === 4,
     "Wrong attribute order, layout or age"));
   test("Single-season records replace season highs and ties share the record", () => assert(
@@ -324,8 +355,8 @@ try {
     frame.contentWindow.getComputedStyle(doc.querySelector(".season-titles")).listStyleType === "none" &&
     doc.querySelector(".honours-section").getBoundingClientRect().height <= 130, "Honours are too spacious or missing icons"));
   choose(period(), "26/27");
-  test("Current-season start age is calculated from DOB, not the stale AN cell", () => assert(
-    stat("Age at Season Start").querySelector("dd").textContent === "26", "Current season age is stale"));
+  test("Current-season end age is calculated from DOB, not the stale AN cell", () => assert(
+    stat("Age at Season End").querySelector("dd").textContent === "27", "Current season age is stale"));
   test("Highest appearance season gets only the single-season record badge", () => assert(
     stat("Appearances").querySelectorAll(".record-badge").length === 1 &&
     stat("Appearances").querySelector(".record-badge").textContent === "Single-Season Record", "Redundant record labels"));
@@ -647,7 +678,8 @@ try {
   choose(period(), "Total");
   test("Career restores movements from all seasons below the timeline", () => assert(
     doc.querySelectorAll(".profile-movements tbody tr").length === 2 &&
-    doc.querySelector(".profile-movements").previousElementSibling.classList.contains("profile-chart"),
+    doc.querySelector(".profile-movements").previousElementSibling.classList.contains("player-snapshot") &&
+    doc.querySelector(".player-snapshot").previousElementSibling.classList.contains("profile-chart"),
     "Career history or order incorrect"));
   frame.contentWindow.location.hash = "#youth";
   await new Promise(resolve => setTimeout(resolve, 50));
@@ -669,6 +701,31 @@ try {
     assert(club.closest("th").getAttribute("aria-sort") === "descending" &&
       doc.querySelector("tbody tr td").textContent === "2", "Second click does not reverse sorting");
   });
+  frame.contentWindow.location.hash = "#player/34";
+  await new Promise(resolve => setTimeout(resolve, 50));
+  test("Goalkeeper snapshot has goalkeeper summary and roles but no positional ratings", () => {
+    const snapshot = doc.querySelector(".player-snapshot");
+    assert(snapshot.querySelectorAll(".snapshot-ratings").length === 1 &&
+      [...snapshot.querySelectorAll(".snapshot-ratings dt")].map(term => term.textContent).join() === "DIV,HAN,KIC,REF,SPD,POS" &&
+      [...snapshot.querySelectorAll(".snapshot-ratings dd")].map(value => value.textContent).join() === "72,73,61,71,37,68" &&
+      snapshot.querySelector(".snapshot-roles").textContent.includes("GK Goalkeeper ++"),
+      "Goalkeeper summary incorrect");
+    assert(snapshot.scrollWidth <= snapshot.clientWidth, "Snapshot overflows on mobile");
+    assert(!snapshot.querySelector(".current-position-indicator"), "Goalkeeper should have no positional marker");
+    for (const item of snapshot.querySelectorAll(".snapshot-ratings > div")) {
+      assert(item.style.backgroundColor === ratingStyle(Number(item.querySelector("dd").textContent)).backgroundColor,
+        "Goalkeeper summary colour incorrect");
+    }
+  });
+  frame.contentWindow.location.hash = "#player/47";
+  await new Promise(resolve => setTimeout(resolve, 50));
+  test("Players without a snapshot do not borrow 2025-26 data", () => assert(
+    !doc.querySelector(".player-snapshot"), "Unexpected snapshot for new signing"));
+  frame.contentWindow.location.hash = "#player/35";
+  await new Promise(resolve => setTimeout(resolve, 50));
+  test("Missing latest season position does not invent a current position", () => assert(
+    doc.querySelector(".player-snapshot") && !doc.querySelector(".current-position-indicator"),
+    "Unexpected current position marker"));
 } catch (error) { results.push(`FAIL Profile checks: ${error.message}`); }
 document.querySelector("#results").textContent = results.join("\n");
 document.title = results.some(result => result.startsWith("FAIL")) ? "FAIL" : "PASS";

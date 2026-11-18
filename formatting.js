@@ -36,6 +36,11 @@ function scale(value, minimum, maximum, midpoint) {
   return blend(WHITE, GREEN, maximum === minimum ? 0 : (value - minimum) / (maximum - minimum));
 }
 
+export function ratingStyle(value) {
+  return typeof value === "number" && Number.isFinite(value)
+    ? { backgroundColor: scale(value, 50, 95, 70) } : {};
+}
+
 export function createCellFormatter(table) {
   const values = columns => table.rows.flatMap(row => columns.flatMap(column => {
     const value = row[column.key]?.value;
@@ -77,7 +82,7 @@ export function createCellFormatter(table) {
     }
     if (table.sheet === "Players" && label === "Yrs Active") return { backgroundColor: scale(value, range.min, range.max) };
     if (["Ovr", "Pot"].includes(label) || (table.sheet === "Ratings_Timeline" && (timeline || ["Min", "Max"].includes(label)))) {
-      return { backgroundColor: scale(value, 50, 95, 70) };
+      return ratingStyle(value);
     }
     if (matchRatings.has(label) || (table.sheet === "MR_Timeline" && (timeline || label === "Max"))) {
       return { backgroundColor: scale(value, 4, 10, 7) };
