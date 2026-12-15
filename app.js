@@ -2,7 +2,7 @@ import { TIMELINES, HELP, LEADERBOARD_METRICS, loadWorkbook, cell, playerId, isM
 import { nationCode, nationFlag, nationName } from "./sandbox/nations.js";
 import { competitionGroup, createCellFormatter, ratingStyle } from "./formatting.js";
 import { clubPlayersForSandbox } from "./sandbox-roster.js";
-import { buildMovementHistories, applyActiveYears, applySeasonEndAges } from "./movements.js";
+import { buildMovementHistories, applyActiveYears, applySeasonEndAges, spreadsheetDate } from "./movements.js";
 import { playerSnapshots } from "./season-snapshots.js";
 
 const view = document.querySelector("#view");
@@ -418,8 +418,18 @@ function profileBio(record, source, person, name, portrait, target) {
   }
   const history = movementHistories.get(playerId(record, source));
   bio.set("Yrs Active", { label: "Yrs Active", value: statusEntry(history?.totalYears === null || !history ? "-" : history.totalYears.toFixed(1)) });
+  const dob = spreadsheetDate(cell(person || record, person ? players : source, "DOB").value);
+  const currentDate = spreadsheetDate(history?.currentDate);
+  if (dob !== null && currentDate !== null) {
+    const birth = new Date(dob);
+    const current = new Date(currentDate);
+    const age = current.getUTCFullYear() - birth.getUTCFullYear() -
+      (current.getUTCMonth() < birth.getUTCMonth() ||
+        (current.getUTCMonth() === birth.getUTCMonth() && current.getUTCDate() < birth.getUTCDate()) ? 1 : 0);
+    bio.set("Age", { label: "Age", value: statusEntry(String(age)) });
+  }
   if (bio.has("Age Now")) {
-    bio.set("Age", { label: "Age", value: bio.get("Age Now").value });
+    if (!bio.has("Age")) bio.set("Age", { label: "Age", value: bio.get("Age Now").value });
     bio.delete("Age Now");
   }
   bio.delete("Sq #");
@@ -870,7 +880,7 @@ function renderPlayerStats(table) {
   leaderboard.append(el("h2", "mobile-leaderboard-title", "Stats Leaderboard"));
   layout.append(stats, leaderboard);
   view.append(layout);
-  const statsPanel = renderTable(table, { caption: "Player Stats", defaultSort: "AP" });
+  const statsPanel = renderTable(table, { caption: "Player Stats", defaultSort: "Cl #", defaultDirection: "asc" });
   stats.append(statsPanel);
   const header = el("div", "leaderboard-heading");
   section.append(el("h2", "leaderboard-title", "Stats Leaderboard"));

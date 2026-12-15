@@ -214,6 +214,7 @@ try {
   test("Bio fields have the requested row-major order, units and header nationality", () => assert(
     [...doc.querySelectorAll(".bio-header + .details dt")].map(term => term.textContent).join("|") ===
       "Full Name|Age|DOB|Birthplace|Height|Weight|Body Type|Foot|Years Active|Generated" &&
+    [...doc.querySelectorAll(".bio-header + .details dt")].find(term => term.textContent === "Age").nextElementSibling.textContent === "26" &&
     doc.querySelector(".bio-nationality").getAttribute("aria-label") === "Tanzania" &&
     doc.querySelector(".bio-header + .details").textContent.includes("180 cm") &&
     doc.querySelector(".bio-header + .details").textContent.includes("75 kg"), "Wrong bio layout"));
@@ -531,6 +532,9 @@ try {
     doc.querySelectorAll(".stats-leaderboard option").length === 8 &&
     doc.querySelector(".stats-leaderboard tbody img") &&
     doc.querySelector(".career-table tbody img"), "Missing player stats surfaces"));
+  test("Player Stats defaults to ascending club number", () => assert(
+    doc.querySelector('.career-table thead th:first-child[aria-sort="ascending"] button')?.textContent.endsWith("↑"),
+    "Player Stats did not default to ascending club number"));
   frame.style.width = "1200px";
   await new Promise(resolve => setTimeout(resolve, 50));
   test("Player Stats and Stats Leaderboard headings and column headers align exactly", () => {
