@@ -8,7 +8,7 @@
 import { parseResponse, normalizeTable, sortRows, sortSquadRows, cell, playerId, FORMATION, POSITION_ORDER, TIMELINES, HELP, seasonLineups, seasonTitles, titleSeasons, formatSeason, createSeasonStatTimeline, academyPlayer, titleCase, awardTitle, linkedYouthTable, profileChartScale, statisticHighs, positionalRatingGroup } from "./data.js";
 import { competitionGroup, createCellFormatter } from "./formatting.js";
 import { clubPlayersForSandbox } from "./sandbox-roster.js";
-import { spreadsheetDate, buildMovementHistories, applyActiveYears, applySeasonEndAges } from "./movements.js";
+import { spreadsheetDate, buildMovementHistories, applyActiveYears, applySeasonEndAges, applyCurrentAges } from "./movements.js";
 import { playerSnapshots } from "./season-snapshots.js";
 import { FORMATION as BUILDER_FORMATION } from "./sandbox/model.js";
 const results = [];
@@ -81,6 +81,21 @@ test("DOB sets June 30 season-end ages without reusing or changing seasonal shee
   return workbook["26/27"].rows.map(row => cell(row, workbook["26/27"], "Age at Season End").value).join() === "27,26,27,16,,26" &&
     cell(workbook["25/26"].rows[0], workbook["25/26"], "Age at Season End").value === 26 &&
     cell(workbook["26/27"].rows[0], workbook["26/27"], "AN").value === 999;
+});
+test("Current ages use DOB and in-game date across tables without changing season-end age", () => {
+  const workbook = {
+    Settings: fixture("Settings", ["Current date"], [["28/11/2026"]]),
+    Players: fixture("Players", ["Cl #", "DOB", "Age Now"], [[1, "29/11/2000", 99], [2, "28/11/2000", 99], [3, null, 24]]),
+    "26/27": fixture("26/27", ["Cl #", "Age", "AN", "DOB"], [[1, 90, 91], [2, 90, 91], [3, 90, 91], [null, 90, 91, "01/01/2010"], [4, 90, 91]]),
+    AP_Timeline: fixture("AP_Timeline", ["Cl #", "Age"], [[1, 90], [2, 90]]),
+  };
+  applySeasonEndAges(workbook, ["26/27"]);
+  applyCurrentAges(workbook);
+  return workbook["26/27"].rows.map(row => cell(row, workbook["26/27"], "Age").value).join(",") === "25,26,24,16," &&
+    workbook["26/27"].rows.map(row => cell(row, workbook["26/27"], "AN").value).join(",") === "25,26,24,16," &&
+    cell(workbook["26/27"].rows[0], workbook["26/27"], "Age at Season End").value === 26 &&
+    cell(workbook.AP_Timeline.rows[0], workbook.AP_Timeline, "Age").value === 25 &&
+    cell(workbook.Players.rows[0], workbook.Players, "Age Now").value === 25;
 });
 test("Count axes start at zero and use only integer ticks even with small counts", () =>
   ["AP", "GL", "AS", "CS"].every(metric => [0, 1, 3, 57].every(high => {

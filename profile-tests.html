@@ -40,7 +40,7 @@ for (const sheet of ["GL_Timeline", "AS_Timeline", "CS_Timeline"]) {
   fixtures[sheet] = table(["Cl #", "Name", "Nat", "Age", ...winningSeasons, "Total"],
     [[1, "Test Player", "Ghana", 22, 0, 8]]);
 }
-fixtures.Players.rows.push({ c: [2, "Cup Champion", "Cup Champion", 35, "Y", "R", "Test Club"].map(v => ({ v })) });
+fixtures.Players.rows.push({ c: [2, "Cup Champion", "Cup Champion", 22, "Y", "R", "Test Club"].map(v => ({ v })) });
 fixtures.Player_Titles = table(["Cl #", "Name", "TotS", "Titles", "League Two", "FA Cup"],
   [[1, "Test Player", 1, 2, 1, 1], [2, "Cup Champion", 15, 15, 0, 15], [3, "No Selections", 0, 0, 0, 0]]);
 fixtures.Players.rows.push({ c: [3, "No Selections", "No Selections", 22, "Y", "R", "Test Club"].map(v => ({ v })) });
@@ -60,7 +60,7 @@ const addFields = (sheet, labels, values) => {
   fixture.cols.push(...labels.map((label, index) => ({ id: `c${offset + index}`, label, type: "string" })));
   fixture.rows.forEach((row, index) => row.c.push(...(values[index] || labels.map(() => null)).map(v => ({ v }))));
 };
-addFields("Players", ["DOB", "Yrs Active", "Yt #"], [["01/01/2000", 999, "Y009"], [null, null, "Y001"]]);
+addFields("Players", ["DOB", "Yrs Active", "Yt #"], [["01/01/2000", 999, "Y009"], ["01/11/2000", null, "Y001"]]);
 fixtures.Youth = table(["Yt #", "Name"], [["Y001", "Old Champion Name"], ["Y009", "Old Test Name"], ["Y099", "Unlinked Youth"]]);
 const movementLabels = ["Join Date", "Join From", "Join Age", "Join Fee", "Join Type", "Dep Date", "Dep To", "Dep Age", "Dep Fee", "Dep Type"];
 fixtures.Start = table(["Cl #", "Name", ...movementLabels],
@@ -92,7 +92,7 @@ fixtures["25/26"].rows.push(...[
   { Name: "Test Player", Age: 16, Pos1: "ST", Ovr: 50, Pot: 70 },
 ].map(values => ({ c: fixtures["25/26"].cols.map(column => ({ v: values[column.label] ?? null })) })));
 fixtures["26/27"].rows.push({ c: fixtures["26/27"].cols.map(column => ({ v: ({
-  "Cl #": 2, Name: "Cup Champion", "Pl #": 10, Pos1: "ST", Ovr: 70, Pot: 80,
+  "Cl #": 2, Name: "Cup Champion", "Pl #": 10, Age: 22, Pos1: "ST", Ovr: 70, Pot: 80,
 })[column.label] ?? null })) });
 const awardPositions = ["GK", "RB", "RCB", "LCB", "LB", "RDM", "LDM", "RM", "LM", "CAM", "ST"];
 const awardRow = (season, entries, ids) => {
@@ -139,6 +139,12 @@ leaderboardRows.forEach((values, index) => {
   values.forEach((value, offset) => { if (value !== undefined) row.c[offset] = { v: value }; });
   fixtures.Players_Stats.rows[index] = row;
 });
+const firstStatsCells = fixtures.Players_Stats.rows[0].c.slice(0, 5);
+const secondStatsValues = [2, "Cup Champion", 30, 8, 7];
+secondStatsValues.forEach((value, index) => { fixtures.Players_Stats.rows[0].c[index] = { v: value }; });
+const firstStatsValues = Array(34).fill(null);
+firstStatsCells.forEach((cell, index) => { firstStatsValues[index] = cell?.v ?? null; });
+fixtures.Players_Stats.rows.push({ c: firstStatsValues.map(value => ({ v: value })) });
 const setup = `
 window.addEventListener("error", event => { document.querySelector("#error").textContent = event.message; });
 window.addEventListener("unhandledrejection", event => { document.querySelector("#error").textContent = String(event.reason); });
@@ -391,6 +397,17 @@ try {
     doc.querySelector("tbody").textContent.includes("Right") &&
     doc.querySelector("tbody").textContent.includes("Yes") &&
     [...doc.querySelectorAll("tbody .name-column")].every(cell => cell.querySelector("img")), "Wrong player table display"));
+  test("Players display age at the current in-game date", () => {
+    const age = [...doc.querySelectorAll("th button")].find(button => button.title === "Age").parentElement.cellIndex;
+    assert(doc.querySelector('tbody a[href="#player/1"]').closest("tr").cells[age].textContent === "26", "Players age is stale");
+  });
+  const playersAge = doc.querySelector('th button[title="Age"]');
+  playersAge.click();
+  test("Players age ascending sorts by birthday, youngest first", () => assert(
+    doc.querySelector('tbody tr:first-child a[href="#player/2"]'), "Younger birthday should come first"));
+  playersAge.click();
+  test("Players age descending sorts by birthday, oldest first", () => assert(
+    doc.querySelector('tbody tr:first-child a[href="#player/1"]'), "Older birthday should come first"));
   frame.contentWindow.location.hash = "#squad";
   await new Promise(resolve => setTimeout(resolve, 50));
   const sourceInput = label => [...doc.querySelectorAll(".player-sources label")].find(item => item.textContent === titleCase(label)).querySelector("input");
@@ -401,6 +418,13 @@ try {
     !doc.querySelector("tbody").textContent.includes("Academy Only") &&
     doc.querySelector('tbody a[href="#player/1"]') && doc.querySelector('tbody a[href="#player/2"]'),
     "Wrong default sources"));
+  doc.querySelector('th button[title="Age"]').click();
+  test("Squad age sorting looks up birthdays in Players", () => assert(
+    doc.querySelector('tbody tr:first-child a[href="#player/2"]'), "Squad did not use linked birthdays"));
+  test("Squad displays current age instead of seasonal age", () => {
+    const age = [...doc.querySelectorAll("th button")].find(button => button.title === "Age").parentElement.cellIndex;
+    assert(doc.querySelector('tbody a[href="#player/1"]').closest("tr").cells[age].textContent === "26", "Squad age is seasonal");
+  });
   test("Squad has source checkboxes and Sq# but no group selector, all-columns control or club ID", () => assert(
     doc.querySelectorAll(".player-sources input").length === 4 && doc.querySelectorAll("#view select").length === 1 &&
     !doc.querySelector(".view-options") && !doc.querySelector("thead").textContent.includes("Cl #") &&
@@ -437,7 +461,7 @@ try {
       `Names overrode club numbers: ${JSON.stringify(identities)}`);
     const youth = nameRows.find(row => row.querySelector('a[href="#player/2"]'));
     const age = [...doc.querySelectorAll("th button")].find(button => button.title === "Age").parentElement.cellIndex;
-    assert(youth.querySelector("img").getAttribute("src").includes("002.") && youth.cells[age].textContent === "17" &&
+    assert(youth.querySelector("img").getAttribute("src").includes("002.") && youth.cells[age].textContent === "26" &&
       youth.querySelector(".status-badge").textContent === "Youth Academy", "Youth age, portrait or historical status incorrect");
   });
   toggleSource("Youth academy");
@@ -533,7 +557,8 @@ try {
     doc.querySelector(".stats-leaderboard tbody img") &&
     doc.querySelector(".career-table tbody img"), "Missing player stats surfaces"));
   test("Player Stats defaults to ascending club number", () => assert(
-    doc.querySelector('.career-table thead th:first-child[aria-sort="ascending"] button')?.textContent.endsWith("↑"),
+    doc.querySelector('.career-table thead th:first-child[aria-sort="ascending"] button')?.textContent.endsWith("↑") &&
+    doc.querySelector('.career-table tbody tr:first-child a[href="#player/1"]'),
     "Player Stats did not default to ascending club number"));
   frame.style.width = "1200px";
   await new Promise(resolve => setTimeout(resolve, 50));

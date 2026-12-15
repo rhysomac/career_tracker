@@ -22,6 +22,37 @@ function dateText(value) {
   return `${String(date.getUTCDate()).padStart(2, "0")}/${String(date.getUTCMonth() + 1).padStart(2, "0")}/${date.getUTCFullYear()}`;
 }
 
+export function applyCurrentAges(workbook) {
+  const timestamp = spreadsheetDate(cell(workbook.Settings.rows[0], workbook.Settings, "Current date").value);
+  if (timestamp === null) throw new Error("Settings must contain a valid current in-game date in A5.");
+  const current = new Date(timestamp);
+  const players = workbook.Players;
+  const people = new Map(players.rows.map(row => [playerId(row, players), {
+    dob: cell(row, players, "DOB").value,
+    age: cell(row, players, "Age Now").value,
+  }]));
+  for (const table of Object.values(workbook)) {
+    if (!Array.isArray(table.columns) || !Array.isArray(table.rows)) continue;
+    const ageColumns = table.columns.filter(column => ["Age", "Age Now", "AN"].includes(column.label));
+    if (!ageColumns.length) continue;
+    for (const row of table.rows) {
+      const id = playerId(row, table);
+      const person = id ? people.get(id) : null;
+      const ownDob = spreadsheetDate(cell(row, table, "DOB").value);
+      const dob = ownDob ?? spreadsheetDate(person?.dob);
+      let age = cell(row, table, "Age Now").value ?? person?.age ?? null;
+      if (dob !== null) {
+        const birth = new Date(dob);
+        age = current.getUTCFullYear() - birth.getUTCFullYear() -
+          (current.getUTCMonth() < birth.getUTCMonth() ||
+            (current.getUTCMonth() === birth.getUTCMonth() && current.getUTCDate() < birth.getUTCDate()) ? 1 : 0);
+      }
+      if (isMissing(age)) age = null;
+      for (const column of ageColumns) row[column.key] = { value: age, text: age === null ? "" : String(age) };
+    }
+  }
+}
+
 export function applySeasonEndAges(workbook, seasons) {
   for (const season of seasons) {
     const table = workbook[season];

@@ -2,7 +2,7 @@ import { TIMELINES, HELP, LEADERBOARD_METRICS, loadWorkbook, cell, playerId, isM
 import { nationCode, nationFlag, nationName } from "./sandbox/nations.js";
 import { competitionGroup, createCellFormatter, ratingStyle } from "./formatting.js";
 import { clubPlayersForSandbox } from "./sandbox-roster.js";
-import { buildMovementHistories, applyActiveYears, applySeasonEndAges, spreadsheetDate } from "./movements.js";
+import { buildMovementHistories, applyActiveYears, applySeasonEndAges, applyCurrentAges, spreadsheetDate } from "./movements.js";
 import { playerSnapshots } from "./season-snapshots.js";
 
 const view = document.querySelector("#view");
@@ -290,8 +290,20 @@ function renderTable(table, { columns = table.columns, linkedNames = true, searc
     const needle = (search?.value || "").trim().toLocaleLowerCase();
     let rows = table.rows.filter(row => !needle || columns.some(column =>
       displayText(column.label, row[column.key].text).toLocaleLowerCase().includes(needle) || formatSeason(row[column.key].text).toLocaleLowerCase().includes(needle)));
-    if (sortedKey) rows = sortRows(rows, sortedKey, direction,
-      table.sheet === "Pos1_Timeline" ? "Pos1" : headers.get(sortedKey)?.column.label);
+    if (sortedKey) {
+      const label = headers.get(sortedKey)?.column.label;
+      if (/^(Age|Age Now|AN)$/.test(label)) {
+        const playersById = new Map(workbook.Players.rows.map(person => [playerId(person, workbook.Players), person]));
+        rows = sortRows(rows, sortedKey, direction, label).map(row => {
+          const ownDob = spreadsheetDate(cell(row, table, "DOB").value);
+          const id = playerId(row, table);
+          const person = id ? playersById.get(id) : null;
+          const dob = ownDob ?? spreadsheetDate(cell(person, workbook.Players, "DOB").value);
+          return { row, dob: { value: dob } };
+        });
+        rows = sortRows(rows, "dob", direction === "asc" ? "desc" : "asc").map(entry => entry.row);
+      } else rows = sortRows(rows, sortedKey, direction, table.sheet === "Pos1_Timeline" ? "Pos1" : label);
+    }
     else if (initialSort) rows = initialSort(rows);
     for (const [key, { th, button, column }] of headers) {
       th.setAttribute("aria-sort", key === sortedKey ? direction === "asc" ? "ascending" : "descending" : "none");
@@ -1017,6 +1029,7 @@ async function refreshData() {
   try {
     const result = await loadWorkbook(message => { status.textContent = message; });
     applySeasonEndAges(result.workbook, result.seasons);
+    applyCurrentAges(result.workbook);
     const histories = buildMovementHistories(result.workbook, result.seasons);
     applyActiveYears(result.workbook, histories);
     workbook = result.workbook;
