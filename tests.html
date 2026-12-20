@@ -5,7 +5,7 @@
 <h1>Data tests</h1>
 <pre id="results">Running…</pre>
 <script type="module">
-import { parseResponse, normalizeTable, sortRows, sortSquadRows, cell, playerId, FORMATION, POSITION_ORDER, TIMELINES, HELP, seasonLineups, seasonTitles, titleSeasons, formatSeason, createSeasonStatTimeline, academyPlayer, titleCase, awardTitle, linkedYouthTable, profileChartScale, statisticHighs, positionalRatingGroup } from "./data.js";
+import { parseResponse, normalizeTable, sortRows, sortSquadRows, cell, playerId, playerRoles, FORMATION, POSITION_ORDER, TIMELINES, HELP, seasonLineups, seasonTitles, titleSeasons, formatSeason, createSeasonStatTimeline, academyPlayer, titleCase, awardTitle, linkedYouthTable, profileChartScale, statisticHighs, positionalRatingGroup } from "./data.js";
 import { competitionGroup, createCellFormatter } from "./formatting.js";
 import { clubPlayersForSandbox } from "./sandbox-roster.js";
 import { spreadsheetDate, buildMovementHistories, applyActiveYears, applySeasonEndAges, applyCurrentAges } from "./movements.js";
@@ -63,6 +63,21 @@ function fixture(sheet, labels, rows) {
     rows: rows.map(row => ({ c: row.map(value => ({ v: value })) })),
   }, sheet);
 }
+test("Roles carry forward by club ID, retain upgrades, and exclude future seasons", () => {
+  const labels = ["Cl #", "Name", "CB Defender", "ST Poacher", "CM Holding"];
+  const start = fixture("Start", labels, [[1, "Original name", "+", null, null], [2, "Same name", null, "+", null]]);
+  const first = fixture("25/26", labels, [[1, "Same name", "++", "+", null]]);
+  const second = fixture("26/27", labels, [[1, "Same name", "+", null, "+"]]);
+  return playerRoles([start, first], "1").join("|") === "CB Defender ++|ST Poacher +" &&
+    playerRoles([start, first, second], "1").join("|") === "CB Defender ++|ST Poacher +|CM Holding +" &&
+    playerRoles([start, first, second], "2").join("|") === "ST Poacher +" &&
+    playerRoles([start, first, second], "3").length === 0;
+});
+test("Invalid role levels are reported rather than silently discarded", () => {
+  const table = fixture("25/26", ["Cl #", "CB Defender"], [[1, "+++"]]);
+  try { playerRoles([table], "1"); return false; }
+  catch (error) { return error.message.includes("25/26") && error.message.includes("CB Defender"); }
+});
 test("Youth numbers join graduates to club IDs despite different names or numeric formatting", () => {
   const youth = fixture("Youth", ["Yt #", "Name"], [["Y001", "Old Name"], ["Y002", "Same Name"], ["Y003", "Unknown"], ["Y004", "Ambiguous"]]);
   const players = fixture("Players", ["Cl #", "Yt #", "Preferred Name"],

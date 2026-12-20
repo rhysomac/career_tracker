@@ -222,6 +222,23 @@ export function playerId(row, table) {
   return typeof value === "number" && Number.isFinite(value) ? String(value) : null;
 }
 
+export function playerRoles(tables, id) {
+  const roles = new Map();
+  for (const table of tables) {
+    const row = table.rows.find(entry => playerId(entry, table) === id);
+    if (!row) continue;
+    for (const column of table.columns) {
+      if (!/^(GK|RB|CB|LB|CDM|RM|CM|LM|CAM|RW|ST|LW) .+/.test(column.label)) continue;
+      const value = row[column.key]?.value;
+      if (isMissing(value)) continue;
+      const level = String(value).trim();
+      if (!/^\+{1,2}$/.test(level)) throw new Error(`Invalid role level in ${table.sheet}, ${column.label}, player ${id}: ${value}`);
+      if (level.length > (roles.get(column.label)?.length || 0)) roles.set(column.label, level);
+    }
+  }
+  return [...roles].map(([label, level]) => `${label} ${level}`);
+}
+
 export function academyPlayer(row, table) {
   if (isMissing(cell(row, table, "Cl #").value)) return true;
   const youth = cell(row, table, "Yt#").value ?? cell(row, table, "Yt #").value;

@@ -1,4 +1,4 @@
-import { TIMELINES, HELP, LEADERBOARD_METRICS, loadWorkbook, cell, playerId, isMissing, sortRows, sortSquadRows, seasonLineups, seasonTitles, titleSeasons, formatSeason, academyPlayer, titleCase, awardTitle, youthId, linkedYouthTable, profileChartScale, statisticHighs, positionalRatingGroup } from "./data.js";
+import { TIMELINES, HELP, LEADERBOARD_METRICS, loadWorkbook, cell, playerId, playerRoles, isMissing, sortRows, sortSquadRows, seasonLineups, seasonTitles, titleSeasons, formatSeason, academyPlayer, titleCase, awardTitle, youthId, linkedYouthTable, profileChartScale, statisticHighs, positionalRatingGroup } from "./data.js";
 import { nationCode, nationFlag, nationName } from "./sandbox/nations.js";
 import { competitionGroup, createCellFormatter, ratingStyle } from "./formatting.js";
 import { clubPlayersForSandbox } from "./sandbox-roster.js";
@@ -566,14 +566,19 @@ function profileSnapshot(id, target) {
   if (!snapshot.goalkeeper) {
     addRatings("Positional Ratings", ["FB", "CB", "DM", "CM", "WM", "AM", "ST", "WG"], snapshot.positions, currentGroup);
   }
-  section.append(el("h4", "snapshot-heading", "Roles"));
-  if (snapshot.roles.length) {
-    const roles = el("ul", "snapshot-roles");
-    snapshot.roles.forEach(role => roles.append(el("li", "", role)));
-    section.append(roles);
-  } else {
-    section.append(el("p", "snapshot-source", "No roles recorded."));
-  }
+  target.append(section);
+}
+
+function profileRoles(id, target, period) {
+  const end = period === "Total" ? seasons.length : seasons.indexOf(period) + 1;
+  const roles = playerRoles([workbook.Start, ...seasons.slice(0, end).map(season => workbook[season])], id);
+  const section = el("section", "detail-section profile-roles");
+  section.append(el("h3", "", "Roles"));
+  if (roles.length) {
+    const list = el("ul", "profile-roles-list");
+    roles.forEach(role => list.append(el("li", "", role)));
+    section.append(list);
+  } else section.append(el("p", "profile-note", "No roles recorded."));
   target.append(section);
 }
 
@@ -816,6 +821,7 @@ function profile(id) {
     profileChart(seasonRecords, statsColumn);
     profileSnapshot(id, statsColumn);
   }
+  profileRoles(id, statsColumn, selectedProfilePeriod);
   profileMovements(id, statsColumn, selectedProfilePeriod === "Total" ? null : selectedProfilePeriod);
 }
 
