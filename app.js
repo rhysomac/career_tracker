@@ -534,7 +534,7 @@ function profileSnapshot(id, target) {
   const currentPosition = cell(findPlayerRow(latest, id), latest, "Pos1").text.trim();
   const currentGroup = positionalRatingGroup(currentPosition);
   const section = el("section", "detail-section player-snapshot");
-  section.append(el("h3", "", `Player Summary (${formatSeason(playerSnapshots.season)})`));
+  section.append(el("h3", "", `Attributes (${formatSeason(playerSnapshots.season)})`));
   const source = el("p", "snapshot-source");
   const link = el("a", "", "SoFIFA squad");
   link.href = playerSnapshots.source;
@@ -561,7 +561,7 @@ function profileSnapshot(id, target) {
     });
     section.append(list);
   };
-  addRatings("Summary Stats", snapshot.goalkeeper ? ["DIV", "HAN", "KIC", "REF", "SPD", "POS"] :
+  addRatings("Attribute Summary", snapshot.goalkeeper ? ["DIV", "HAN", "KIC", "REF", "SPD", "POS"] :
     ["PAC", "SHO", "PAS", "DRI", "DEF", "PHY"], snapshot.stats);
   if (!snapshot.goalkeeper) {
     addRatings("Positional Ratings", ["FB", "CB", "DM", "CM", "WM", "AM", "ST", "WG"], snapshot.positions, currentGroup);
@@ -802,7 +802,7 @@ function profile(id) {
     const row = findPlayerRow(table, id);
     return row ? { season, table, row } : null;
   }).filter(Boolean);
-  const periods = [["Total", "Career"], ...seasonRecords.map(entry => [entry.season, entry.season])];
+  const periods = [["Total", "Career"], ...[...seasonRecords].reverse().map(entry => [entry.season, entry.season])];
   if (!periods.some(([value]) => value === selectedProfilePeriod)) selectedProfilePeriod = "Total";
   toolbar.append(selectControl("Period", periods, selectedProfilePeriod, value => {
     selectedProfilePeriod = value;
@@ -819,9 +819,9 @@ function profile(id) {
   profileHonours(id, bioColumn, selectedProfilePeriod === "Total" ? null : selectedProfilePeriod);
   if (selectedProfilePeriod === "Total") {
     profileChart(seasonRecords, statsColumn);
+    profileRoles(id, statsColumn, selectedProfilePeriod);
     profileSnapshot(id, statsColumn);
-  }
-  profileRoles(id, statsColumn, selectedProfilePeriod);
+  } else profileRoles(id, statsColumn, selectedProfilePeriod);
   profileMovements(id, statsColumn, selectedProfilePeriod === "Total" ? null : selectedProfilePeriod);
 }
 
@@ -835,7 +835,7 @@ function renderTeamOfSeason() {
   if (selectedTotsSeason !== "Timeline" && !lineups.some(lineup => lineup.season === selectedTotsSeason)) {
     selectedTotsSeason = [...lineups].reverse().find(lineup => lineup.players.some(player => !isMissing(player.name)))?.season || lineups[0].season;
   }
-  header.append(selectControl("View", [["Timeline", "Timeline"], ...lineups.map(lineup => [lineup.season, lineup.season])], selectedTotsSeason, value => { selectedTotsSeason = value; render(); }));
+  header.append(selectControl("View", [["Timeline", "Timeline"], ...[...lineups].reverse().map(lineup => [lineup.season, lineup.season])], selectedTotsSeason, value => { selectedTotsSeason = value; render(); }));
   const awards = workbook.Season_Awards.awards;
   if (selectedTotsSeason === "Timeline") {
     const table = workbook.Season_Awards;

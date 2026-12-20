@@ -144,6 +144,51 @@ test("Standalone backups migrate players as transfer targets without replacing l
   const restored = restoreIntegratedBackup({ version: 1, players: [player("original-id")], lineup: { ST: "original-id" } }, club);
   assert(restored.players.length === 2 && restored.lineup.ST === "original-id");
 });
+const builderFrame = document.createElement("iframe");
+builderFrame.style.cssText = "width:800px;height:700px;border:0";
+const builderLoaded = new Promise(resolve => { builderFrame.onload = resolve; });
+const builderHtml = await (await fetch("./index.html")).text();
+const storageStub = `<script>window.testStorage = {}; Object.defineProperty(window, "localStorage", {
+  value: { getItem(key) { return window.testStorage[key] ?? null; }, setItem(key, value) { window.testStorage[key] = value; } }
+});<\/script>`;
+builderFrame.srcdoc = builderHtml.replace("<head>", `<head><base href="${new URL(".", location.href)}">${storageStub}`);
+document.body.append(builderFrame);
+await builderLoaded;
+const builder = builderFrame.contentDocument;
+const form = builder.querySelector("#player-form");
+const nation = form.elements.namedItem("nation");
+const savedPlayer = () => JSON.parse(builderFrame.contentWindow.testStorage["touchline-fc26-v1"]).players[0];
+test("Nation field offers searchable country names", () => {
+  assert(nation.list?.id === "nation-options" && [...nation.list.options].some(option => option.value === "Tanzania"));
+});
+test("Creating a player saves a chosen country as a code and displays its flag", () => {
+  builder.querySelector("#add-player").click();
+  form.elements.namedItem("name").value = "Nation Test";
+  form.elements.namedItem("ovr").value = "70";
+  form.elements.namedItem("pos1").value = "ST";
+  nation.value = "Tanzania";
+  form.requestSubmit();
+  assert(savedPlayer().nation === "TZ" && builder.querySelector(".player-meta").textContent.includes("🇹🇿"));
+});
+test("Editing restores the country name and accepts country codes", () => {
+  builder.querySelector("[data-edit]").click();
+  assert(nation.value === "Tanzania");
+  nation.value = "MA";
+  form.requestSubmit();
+  assert(savedPlayer().nation === "MA");
+});
+test("Unrecognized country input is reported and does not overwrite the player", () => {
+  builder.querySelector("[data-edit]").click();
+  nation.value = "Not a country";
+  form.requestSubmit();
+  assert(builder.querySelector("#player-error").textContent.includes("Choose a nation") && savedPlayer().nation === "MA");
+});
+test("Clearing an optional country removes it", () => {
+  nation.value = "";
+  form.requestSubmit();
+  assert(savedPlayer().nation === "");
+});
+builderFrame.remove();
 document.querySelector("#summary").textContent = `${passed} passed, ${failed} failed`;
 document.body.dataset.testFailures = String(failed);
 </script></body>

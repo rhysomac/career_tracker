@@ -1,6 +1,6 @@
 import { POSITIONS, FORMATION, emptyState, makePlayer, placePlayer, removePlayerFromLineup, selectLineup } from "./model.js";
 import { TARGETS_KEY, LINEUP_KEY, LINEUPS_KEY, isClubPlayer, validateTargets, validateLineup, validateLineups, validateClubPlayers, reconcileLineups } from "./integration.js";
-import { NATIONS, nationCode, nationFlag } from "./nations.js";
+import { NATIONS, nationCode, nationFlag, nationName } from "./nations.js";
 import { enablePlayerDragging } from "./drag.js";
 import { formatSeason, titleCase } from "../data.js";
 
@@ -233,9 +233,8 @@ for (const position of POSITIONS) {
   option.value = position;
   $("#position-filter").append(option);
 }
-const nationSelect = $("#player-form").elements.namedItem("nation");
-nationSelect.append(new Option("Choose a Nation", ""));
-for (const nation of NATIONS) nationSelect.append(new Option(`${nation.flag} ${nation.name}`, nation.code));
+const nationInput = $("#player-form").elements.namedItem("nation");
+for (const nation of NATIONS) $("#nation-options").append(new Option(`${nation.flag} ${nation.code}`, nation.name));
 for (let i = 0; i < 4; i++) {
   const label = element("label", "", i ? `Position ${i + 1}` : "Primary Position");
   const select = element("select");
@@ -325,7 +324,7 @@ function openEditor(id = null) {
   const player = state.players.find(p => p.id === id);
   if (player) {
     for (const key of ["name", "ovr", "pot", "age"]) $("#player-form").elements.namedItem(key).value = player[key] ?? "";
-    nationSelect.value = nationCode(player.nation);
+    nationInput.value = nationName(player.nation);
     for (let i = 0; i < 4; i++) $("#player-form").elements.namedItem(`pos${i + 1}`).value = player.positions[i] || "";
   }
   $("#player-dialog").showModal();
@@ -337,8 +336,13 @@ $("#player-form").addEventListener("submit", event => {
   event.preventDefault();
   try {
     const form = new FormData(event.target);
+    const nation = String(form.get("nation")).trim();
+    const code = nationCode(nation);
+    const previousNation = state.players.find(p => p.id === editing)?.nation;
+    if (nation && !code && nation !== previousNation) throw new Error("Choose a nation from the list or clear the field.");
     const player = makePlayer({
       ...Object.fromEntries(form),
+      nation: code || nation,
       photo: state.players.find(p => p.id === editing)?.photo || "000.png",
       positions: [1, 2, 3, 4].map(i => form.get(`pos${i}`)),
     }, editing || crypto.randomUUID());

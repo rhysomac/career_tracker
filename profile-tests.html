@@ -33,7 +33,7 @@ const fixtures = {
   },
   Ratings_Timeline: table(["Cl #", "Name", "25/26", "26/27"], [[1, "Test Player", 70, 71]]),
   "25/26": table(statsLabels, [[1, "Test Player", "RM", "ST", "LM", "RW", 70, 95, 2, 10, 0, 2, 1, 7, 0, 0.2, 0.1, 1000, 100, 500, 50, 2]]),
-  "26/27": table(statsLabels, [[1, "Test Player", "RM", "ST", null, null, 71, 95, -1, 20, 8, 2, 3, 4, 0.4, 0.1, 0.15, 1200, -200, 600, -100, 0], [null, "Academy Only", "ST", null, null, null, 60, 80, 0, 0, 0, 0, 0, null, null, null, null, 100, 0, 100, 0, 0]]),
+  "26/27": table(statsLabels, [[1, "Test Player", "RM", "CB", null, null, 71, 95, -1, 20, 8, 2, 3, 4, 0.4, 0.1, 0.15, 1200, -200, 600, -100, 0], [null, "Academy Only", "ST", null, null, null, 60, 80, 0, 0, 0, 0, 0, null, null, null, null, 100, 0, 100, 0, 0]]),
 };
 const winningSeasons = Array.from({ length: 15 }, (_, index) => `${25 + index}/${26 + index}`);
 for (const sheet of ["GL_Timeline", "AS_Timeline", "CS_Timeline"]) {
@@ -72,7 +72,7 @@ fixtures.Start = table(["Cl #", "Name", ...movementLabels],
 addFields("Start", ["CB Defender", "RB Wingback", "GK Goalkeeper"],
   [["+", "+", null], [null, null, "+"], [], ["+", null, null]]);
 addFields("25/26", ["CB Defender", "ST Poacher"], [["++", "+"]]);
-addFields("26/27", ["CB Defender", "ST Poacher"], [[null, null]]);
+addFields("26/27", ["CB Defender", "ST Poacher", "RM Winger"], [[null, null, "+"]]);
 addFields("25/26", movementLabels, [["01/01/2025", "Test Club", 25, "€1,200,000", null, "01/07/2025", "Loan Club", 25, "€0", "Loan 6m"]]);
 addFields("26/27", movementLabels, [[null, null, null, null, null, "01/08/2026", "Second Loan Club", 26, "€0", "Loan 1yr"]]);
 addFields("25/26", ["SM", "WF"], [[3, 4]]);
@@ -184,7 +184,7 @@ try {
   const choose = (control, value) => { control.value = value; control.dispatchEvent(new frame.contentWindow.Event("change", { bubbles: true })); };
   const { titleCase } = await import("./data.js");
   const stat = label => [...doc.querySelectorAll(".profile-stats > div")].find(item => item.querySelector("dt").textContent === titleCase(label === "Overall growth" ? "Growth" : label));
-  test("Career is the default and offers only recorded seasons", () => assert([...period().options].map(option => option.text).join() === "Career,2025-26,2026-27", "Unexpected periods"));
+  test("Career is the default and recorded seasons are newest first", () => assert([...period().options].map(option => option.text).join() === "Career,2026-27,2025-26", "Unexpected periods"));
   test("Shared period control precedes both honours and stats", () => assert(
     doc.querySelector(".profile-toolbar").compareDocumentPosition(doc.querySelector(".profile-layout")) & Node.DOCUMENT_POSITION_FOLLOWING,
     "Period control should be above both columns"));
@@ -235,9 +235,11 @@ try {
   test("Career summary shows season, source and exact outfield ratings", () => {
     const snapshot = doc.querySelector(".player-snapshot");
     const lists = snapshot.querySelectorAll(".snapshot-ratings");
-    assert(snapshot.querySelector("h3").textContent === "Player Summary (2025-26)" &&
-      snapshot.querySelector(".snapshot-heading").textContent === "Summary Stats" &&
-      snapshot.previousElementSibling.classList.contains("profile-chart") &&
+    assert(snapshot.querySelector("h3").textContent === "Attributes (2025-26)" &&
+      snapshot.querySelector(".snapshot-heading").textContent === "Attribute Summary" &&
+      snapshot.previousElementSibling.classList.contains("profile-roles") &&
+      snapshot.previousElementSibling.previousElementSibling.classList.contains("profile-chart") &&
+      snapshot.previousElementSibling.querySelector("h3").textContent === "Roles" &&
       snapshot.querySelector("a").href === "https://sofifa.com/squad/2611837" &&
       [...lists[0].querySelectorAll("dt")].map(term => term.textContent).join() === "PAC,SHO,PAS,DRI,DEF,PHY" &&
       [...lists[0].querySelectorAll("dd")].map(value => value.textContent).join() === "79,34,50,59,60,78" &&
@@ -245,9 +247,9 @@ try {
       [...lists[1].querySelectorAll("dd")].map(value => value.textContent).join() === "62,64,60,54,57,53,52,55",
       "Snapshot data or labels incorrect");
   });
-  test("Career roles come from the sheet and survive an empty latest season", () => assert(
+  test("Career roles include additions from the latest season", () => assert(
     [...doc.querySelectorAll(".profile-roles-list li")].map(item => item.textContent).join("|") ===
-      "CB Defender ++|RB Wingback +|ST Poacher +" &&
+      "RM Winger +|CB Defender ++|RB Wingback +|ST Poacher +" &&
     !doc.querySelector(".player-snapshot").textContent.includes("Roles"),
     "Career roles did not come from the recorded seasons"));
   test("Latest season's primary position is marked, not other positions", () => {
@@ -310,18 +312,18 @@ try {
   test("Total Years active excludes both loans and replaces the old sheet total", () => assert(
     doc.querySelector(".profile-bio").textContent.includes("Years Active1.1") &&
     !doc.querySelector(".profile-bio").textContent.includes("999"), "Incorrect active total"));
-  test("Career Movements follows roles and spells out Years active", () => assert(
+  test("Career Movements follows attributes and spells out Years active", () => assert(
     doc.querySelector(".profile-main > .profile-movements") &&
-    doc.querySelector(".profile-movements").previousElementSibling.classList.contains("profile-roles") &&
+    doc.querySelector(".profile-movements").previousElementSibling.classList.contains("player-snapshot") &&
     doc.querySelector(".profile-movements thead").textContent.includes("Years Active"), "Wrong movement layout or labels"));
   test("Movements has no routine footer disclaimer", () => assert(
     !doc.querySelector(".profile-movements > .profile-note"), "Unwanted movement footer"));
   test("Desktop layout has Bio and Stats in separate columns", () => assert(frame.contentWindow.getComputedStyle(doc.querySelector(".profile-layout")).gridTemplateColumns.split(" ").length === 2, "Not two columns"));
   choose(period(), "25/26");
   test("Seasonal profiles do not show the career summary", () => assert(!doc.querySelector(".player-snapshot"), "Snapshot leaked into season"));
-  test("Seasonal roles include Start and that season", () => assert(
+  test("Earlier seasonal roles include Start but exclude roles added later", () => assert(
     [...doc.querySelectorAll(".profile-roles-list li")].map(item => item.textContent).join("|") ===
-      "CB Defender ++|RB Wingback +|ST Poacher +", "Incorrect seasonal roles"));
+      "ST Poacher +|RB Wingback +|CB Defender ++", "Incorrect seasonal roles"));
   test("Season movements include only events from July through June", () => assert(
     [...doc.querySelectorAll(".profile-movements tbody tr")].map(row => row.cells[1].textContent).join() === "01/07/2025,01/01/2026",
     "Movements leaked from another season"));
@@ -376,9 +378,9 @@ try {
     frame.contentWindow.getComputedStyle(doc.querySelector(".season-titles")).listStyleType === "none" &&
     doc.querySelector(".honours-section").getBoundingClientRect().height <= 130, "Honours are too spacious or missing icons"));
   choose(period(), "26/27");
-  test("Season with empty role columns retains earlier roles", () => assert(
+  test("Later seasonal roles include its additions and retain earlier roles", () => assert(
     [...doc.querySelectorAll(".profile-roles-list li")].map(item => item.textContent).join("|") ===
-      "CB Defender ++|RB Wingback +|ST Poacher +", "Earlier roles disappeared"));
+      "RM Winger +|CB Defender ++|RB Wingback +|ST Poacher +", "Season roles incorrect"));
   test("Current-season end age is calculated from DOB, not the stale AN cell", () => assert(
     stat("Age at Season End").querySelector("dd").textContent === "27", "Current season age is stale"));
   test("Highest appearance season gets only the single-season record badge", () => assert(
@@ -496,6 +498,9 @@ try {
   frame.style.width = "1200px";
   await new Promise(resolve => setTimeout(resolve, 50));
   const lineupSeason = doc.querySelector("#view select");
+  test("Season Awards options show newest seasons after Timeline", () => assert(
+    [...lineupSeason.options].slice(0, 3).map(option => option.value).join("|") === "Timeline|39/40|38/39",
+    "Season Awards seasons are not newest first"));
   lineupSeason.value = "25/26"; lineupSeason.dispatchEvent(new frame.contentWindow.Event("change"));
   test("Team of the Season heading uses expanded years", () => assert(doc.querySelector(".formation-title").textContent === "2025-26", "Short season heading"));
   test("Team of the Season uses IDs for displayed names, links and photos", () => {
@@ -724,9 +729,9 @@ try {
   choose(period(), "Total");
   test("Career restores movements from all seasons below the timeline", () => assert(
     doc.querySelectorAll(".profile-movements tbody tr").length === 2 &&
-    doc.querySelector(".profile-movements").previousElementSibling.classList.contains("profile-roles") &&
-    doc.querySelector(".profile-roles").previousElementSibling.classList.contains("player-snapshot") &&
-    doc.querySelector(".player-snapshot").previousElementSibling.classList.contains("profile-chart"),
+    doc.querySelector(".profile-movements").previousElementSibling.classList.contains("player-snapshot") &&
+    doc.querySelector(".player-snapshot").previousElementSibling.classList.contains("profile-roles") &&
+    doc.querySelector(".profile-roles").previousElementSibling.classList.contains("profile-chart"),
     "Career history or order incorrect"));
   frame.contentWindow.location.hash = "#youth";
   await new Promise(resolve => setTimeout(resolve, 50));

@@ -224,9 +224,13 @@ export function playerId(row, table) {
 
 export function playerRoles(tables, id) {
   const roles = new Map();
+  let positions = [];
   for (const table of tables) {
     const row = table.rows.find(entry => playerId(entry, table) === id);
     if (!row) continue;
+    const recordedPositions = [1, 2, 3, 4].map(index => cell(row, table, `Pos${index}`).text.trim().toUpperCase())
+      .filter(position => POSITION_ORDER.includes(position));
+    if (recordedPositions.length) positions = [...new Set(recordedPositions)];
     for (const column of table.columns) {
       if (!/^(GK|RB|CB|LB|CDM|RM|CM|LM|CAM|RW|ST|LW) .+/.test(column.label)) continue;
       const value = row[column.key]?.value;
@@ -236,7 +240,12 @@ export function playerRoles(tables, id) {
       if (level.length > (roles.get(column.label)?.length || 0)) roles.set(column.label, level);
     }
   }
-  return [...roles].map(([label, level]) => `${label} ${level}`);
+  const order = [...positions, ...POSITION_ORDER.filter(position => !positions.includes(position))];
+  return [...roles].sort(([left], [right]) => {
+    const leftPosition = left.split(" ", 1)[0];
+    const rightPosition = right.split(" ", 1)[0];
+    return order.indexOf(leftPosition) - order.indexOf(rightPosition) || left.localeCompare(right);
+  }).map(([label, level]) => `${label} ${level}`);
 }
 
 export function academyPlayer(row, table) {

@@ -36,7 +36,7 @@
     <form id="player-form">
       <div class="dialog-heading"><h2 id="player-dialog-title">Add Player</h2><button type="button" data-close="player-dialog" aria-label="Close Player Editor">X</button></div>
       <label>Player Name<input name="name" required maxlength="100" autocomplete="off"></label>
-      <div class="form-grid"><label>Overall (OVR)<input name="ovr" type="number" min="1" max="99" required></label><label>Potential (POT)<input name="pot" type="number" min="1" max="99"></label><label>Age<input name="age" type="number" min="14" max="60"></label><label>Nation<select name="nation"></select></label></div>
+      <div class="form-grid"><label>Overall (OVR)<input name="ovr" type="number" min="1" max="99" required></label><label>Potential (POT)<input name="pot" type="number" min="1" max="99"></label><label>Age<input name="age" type="number" min="14" max="60"></label><label>Nation<input name="nation" type="text" list="nation-options" placeholder="Search nations..." autocomplete="off"><datalist id="nation-options"></datalist></label></div>
       <fieldset><legend>Positions</legend><div class="form-grid" id="position-fields"></div></fieldset>
       <p id="player-error" class="form-error" role="alert"></p>
       <div class="dialog-actions"><button id="delete-player" class="danger" type="button" hidden>Delete Player</button><button type="button" data-close="player-dialog">Cancel</button><button class="primary" type="submit">Save Player</button></div>

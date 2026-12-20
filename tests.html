@@ -69,9 +69,21 @@ test("Roles carry forward by club ID, retain upgrades, and exclude future season
   const first = fixture("25/26", labels, [[1, "Same name", "++", "+", null]]);
   const second = fixture("26/27", labels, [[1, "Same name", "+", null, "+"]]);
   return playerRoles([start, first], "1").join("|") === "CB Defender ++|ST Poacher +" &&
-    playerRoles([start, first, second], "1").join("|") === "CB Defender ++|ST Poacher +|CM Holding +" &&
+    playerRoles([start, first, second], "1").join("|") === "CB Defender ++|CM Holding +|ST Poacher +" &&
     playerRoles([start, first, second], "2").join("|") === "ST Poacher +" &&
     playerRoles([start, first, second], "3").length === 0;
+});
+test("Roles follow latest recorded positions, alphabetically within each position, then squad position order", () => {
+  const labels = ["Cl #", "Pos1", "Pos2", "Pos3", "Pos4", "RM Winger", "CDM Holding",
+    "CDM Box Crasher", "CB Stopper", "GK Goalkeeper", "CAM Playmaker", "RB Wingback", "ST Poacher"];
+  const start = fixture("Start", labels, [[1, "RB", null, null, null, "+", "+", "+", "+", "+", "+", "+", "+"]]);
+  const first = fixture("25/26", labels, [[1, "CDM", "CAM", "RB", "RM"]]);
+  const later = fixture("26/27", labels, [[1, "ST", "CDM", null, null]]);
+  const empty = fixture("27/28", labels, [[1, null, null, null, null]]);
+  return playerRoles([start, first], "1").join("|") ===
+    "CDM Box Crasher +|CDM Holding +|CAM Playmaker +|RB Wingback +|RM Winger +|GK Goalkeeper +|CB Stopper +|ST Poacher +" &&
+    playerRoles([start, first, later, empty], "1").join("|") ===
+    "ST Poacher +|CDM Box Crasher +|CDM Holding +|GK Goalkeeper +|RB Wingback +|CB Stopper +|RM Winger +|CAM Playmaker +";
 });
 test("Invalid role levels are reported rather than silently discarded", () => {
   const table = fixture("25/26", ["Cl #", "CB Defender"], [[1, "+++"]]);
