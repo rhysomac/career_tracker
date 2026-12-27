@@ -299,5 +299,12 @@
     "file": "047.png",
     "image_source": "AI generated headshot",
     "size": 1638910
+  },
+  {
+    "id": "048",
+    "kit": "home",
+    "file": "048.png",
+    "image_source": "FC26 headshot edited to Salford home kit and enlarged",
+    "size": 1548289
   }
 ]
