@@ -125,6 +125,17 @@ function movementType(label) {
   return loan ? `${loan[1]}-${loan[2].toLowerCase() === "yr" ? "year" : "month"} loan` : label;
 }
 
+function movementArrow(event) {
+  const departed = event.kind === "Departed";
+  const loan = /loan/i.test(event.transferType);
+  const label = event.kind === "Returned from loan" ? event.kind : `${event.kind} (${loan ? "loan" : "permanent"})`;
+  const arrow = el("span", `movement-arrow ${loan ? "movement-loan" : departed ? "movement-departed" : "movement-joined"}`, departed ? "↓" : "↑");
+  arrow.setAttribute("role", "img");
+  arrow.setAttribute("aria-label", label);
+  arrow.title = label;
+  return arrow;
+}
+
 function playerLink(id, name) {
   const link = el("a", "player-link", name);
   link.href = `#player/${encodeURIComponent(id)}`;
@@ -344,10 +355,10 @@ function renderTransfers() {
   table.append(el("caption", "sr-only", "Transfer history"));
   const head = el("thead");
   const headingRow = el("tr");
-  const columns = [["name", "Player"], ["status", "Status"], ["kind", "Movement"], ["date", "Date"], ["club", "From / To"],
-    ["age", "Age"], ["fee", "Fee"], ["transferType", "Transfer Type"], ["yearsActive", "Years Active"]];
+  const columns = [["name", "Player"], ["status", "Status"], ["club", "Club"], ["transferType", "Transfer Type"],
+    ["fee", "Fee"], ["date", "Date"], ["age", "Age"], ["yearsActive", "Years Active"]];
   for (const [key, label] of columns) {
-    const th = el("th"); th.scope = "col";
+    const th = el("th", key === "name" ? "name-column" : ""); th.scope = "col";
     th.setAttribute("aria-sort", key === transferSortKey ? transferSortDirection === "asc" ? "ascending" : "descending" : "none");
     const button = el("button", "", `${label} ${key === transferSortKey ? transferSortDirection === "asc" ? "↑" : "↓" : "↕"}`);
     button.addEventListener("click", () => {
@@ -379,9 +390,12 @@ function renderTransfers() {
   const sorted = sortRows(rows.map(event => ({ event, sort: { value: sortValue(event) } })), "sort", transferSortDirection);
   for (const { event } of sorted) {
     const row = el("tr");
-    const identity = el("td"); identity.append(playerIdentity(event.id, event.name)); row.append(identity);
+    const identity = el("td", "name-column");
+    const player = playerIdentity(event.id, event.name);
+    player.append(movementArrow(event));
+    identity.append(player); row.append(identity);
     const status = el("td"); status.append(statusBadge(event.status)); row.append(status);
-    for (const value of [event.kind, event.dateText, event.club, event.age, event.fee, movementType(event.transferType),
+    for (const value of [event.club, movementType(event.transferType), event.fee, event.dateText, event.age,
       event.kind === "Departed" || event.yearsActive === null ? "-" : event.yearsActive.toFixed(1)]) row.append(el("td", "", value));
     body.append(row);
   }
@@ -778,7 +792,8 @@ function profileMovements(id, target, season = null) {
   const history = movementHistories.get(id);
   const startYear = season ? 2000 + Number(season.slice(0, 2)) : null;
   const events = (history?.events || []).filter(event => startYear === null ||
-    (event.date >= Date.UTC(startYear, 6, 1) && event.date < Date.UTC(startYear + 1, 6, 1)));
+    (event.date >= Date.UTC(startYear, 6, 1) && event.date < Date.UTC(startYear + 1, 6, 1)))
+    .sort((a, b) => b.date - a.date);
   if (!history || history.issues.length) {
     section.append(el("p", "profile-note movement-warning", `Years active unavailable: ${history ? history.issues.join(" ") : "No movement records found."}`));
   }
@@ -791,7 +806,7 @@ function profileMovements(id, target, season = null) {
     table.append(el("caption", "sr-only", "Player movements"));
     const head = el("thead");
     const headings = el("tr");
-    for (const label of ["Movement", "Date", "From / To", "Age", "Fee", "Transfer Type", "Years Active"]) {
+    for (const label of ["Club", "Transfer Type", "Fee", "Date", "Age", "Years Active"]) {
       const th = el("th", "", label);
       th.scope = "col";
       headings.append(th);
@@ -800,7 +815,10 @@ function profileMovements(id, target, season = null) {
     const body = el("tbody");
     for (const event of events) {
       const row = el("tr");
-      for (const value of [event.kind, event.dateText, event.club, event.age, event.fee, movementType(event.transferType),
+      const club = el("td", "", event.club);
+      club.append(movementArrow(event));
+      row.append(club);
+      for (const value of [movementType(event.transferType), event.fee, event.dateText, event.age,
         event.kind === "Departed" || event.yearsActive === null ? "-" : event.yearsActive.toFixed(1)]) {
         row.append(el("td", "", value));
       }

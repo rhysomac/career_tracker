@@ -311,12 +311,24 @@ try {
   }
   choose(doc.querySelector(".profile-chart select"), "AP");
   test("Career chart dropdown updates metric and exact values", () => assert(doc.querySelector(".profile-chart svg").getAttribute("aria-label") === "Appearances by season" && doc.querySelector(".chart-values").textContent.includes("2026-2720"), "Chart did not update"));
-  test("Movements include deduplicated joins, loan departures and completed loan returns", () => {
+  test("Movements show deduplicated joins, loan departures and returns newest first", () => {
     const rows = [...doc.querySelectorAll(".profile-movements tbody tr")].map(row => [...row.cells].map(cell => cell.textContent));
-    assert(rows.length === 4 && rows[0].join("|") === "Joined|01/01/2025|Test Club|25|€1,200,000|Transfer|0.5" &&
-      rows[1][5] === "6-month loan" && rows[1][6] === "-" &&
-      rows[2].join("|") === "Returned from loan|01/01/2026|Loan Club|26|-|Loan return|0.6" &&
-      rows[3][5] === "1-year loan" && rows[3][6] === "-", `Wrong movement rows: ${JSON.stringify(rows)}`);
+    assert([...doc.querySelectorAll(".profile-movements th")].map(th => th.textContent).join("|") ===
+      "Club|Transfer Type|Fee|Date|Age|Years Active" &&
+      rows.length === 4 && rows[0][1] === "1-year loan" && rows[0][5] === "-" &&
+      rows[1].join("|") === "Loan Club↑|Loan return|-|01/01/2026|26|0.6" &&
+      rows[2][1] === "6-month loan" && rows[2][5] === "-" &&
+      rows[3].join("|") === "Test Club↑|Transfer|€1,200,000|01/01/2025|25|0.5" &&
+      rows.map(row => row[3]).join() === "01/08/2026,01/01/2026,01/07/2025,01/01/2025",
+      `Wrong movement rows: ${JSON.stringify(rows)}`);
+    const arrows = [...doc.querySelectorAll(".profile-movements .movement-arrow")];
+    const style = frame.contentWindow.getComputedStyle;
+    assert(arrows.map(arrow => arrow.textContent).join("") === "↓↑↓↑" &&
+      arrows[3].getAttribute("aria-label") === "Joined (permanent)" &&
+      arrows[2].getAttribute("aria-label") === "Departed (loan)" &&
+      arrows[1].getAttribute("aria-label") === "Returned from loan" &&
+      style(arrows[3]).color === "rgb(23, 108, 56)" &&
+      arrows.slice(0, 3).every(arrow => style(arrow).color === "rgb(181, 121, 0)"), "Incorrect direction arrows");
   });
   test("Total Years active excludes both loans and replaces the old sheet total", () => assert(
     doc.querySelector(".profile-bio").textContent.includes("Years Active1.1") &&
@@ -333,9 +345,9 @@ try {
   test("Earlier seasonal roles include Start but exclude roles added later", () => assert(
     [...doc.querySelectorAll(".profile-roles-list li")].map(item => item.textContent).join("|") ===
       "ST Poacher +|RB Wingback +|CB Defender ++", "Incorrect seasonal roles"));
-  test("Season movements include only events from July through June", () => assert(
-    [...doc.querySelectorAll(".profile-movements tbody tr")].map(row => row.cells[1].textContent).join() === "01/07/2025,01/01/2026",
-    "Movements leaked from another season"));
+  test("Season movements show only July-through-June events newest first", () => assert(
+    [...doc.querySelectorAll(".profile-movements tbody tr")].map(row => row.cells[3].textContent).join() === "01/01/2026,01/07/2025",
+    "Movements are out of order or leaked from another season"));
   test("Seasonal honours align with the identity sidebar", () => assert(
     doc.querySelector(".profile-bio .honours-section") &&
     doc.querySelector(".honours-section").getBoundingClientRect().height <= 110,
@@ -396,7 +408,7 @@ try {
     stat("Appearances").querySelectorAll(".record-badge").length === 1 &&
     stat("Appearances").querySelector(".record-badge").textContent === "Single-Season Record", "Redundant record labels"));
   test("Changing season replaces the movement history", () => assert(
-    [...doc.querySelectorAll(".profile-movements tbody tr")].map(row => row.cells[1].textContent).join() === "01/08/2026",
+    [...doc.querySelectorAll(".profile-movements tbody tr")].map(row => row.cells[3].textContent).join() === "01/08/2026",
     "Previous season movements remain"));
   test("Negative growth and low match rating use red scale", () => assert(stat("Overall growth").style.color === "rgb(255, 0, 0)" && stat("Average match rating").style.backgroundColor === "rgb(230, 124, 115)", "Negative formatting incorrect"));
   test("Negative value and wage changes are red", () => assert(stat("Change in value").style.color === "rgb(255, 0, 0)" && stat("Change in wage").style.color === "rgb(255, 0, 0)", "Negative changes not red"));
@@ -756,12 +768,17 @@ try {
   await new Promise(resolve => setTimeout(resolve, 50));
   choose(period(), "25/26");
   test("June 30 belongs to the ending season", () => assert(
-    [...doc.querySelectorAll(".profile-movements tbody tr")].map(row => row.cells[1].textContent).join() === "30/06/2026",
+    [...doc.querySelectorAll(".profile-movements tbody tr")].map(row => row.cells[3].textContent).join() === "30/06/2026",
     "June 30 boundary incorrect"));
   choose(period(), "26/27");
   test("July 1 belongs only to the new season", () => assert(
-    [...doc.querySelectorAll(".profile-movements tbody tr")].map(row => row.cells[1].textContent).join() === "01/07/2026",
+    [...doc.querySelectorAll(".profile-movements tbody tr")].map(row => row.cells[3].textContent).join() === "01/07/2026",
     "July 1 boundary incorrect"));
+  test("Permanent departures have a red down arrow after the club", () => {
+    const arrow = doc.querySelector(".profile-movements tbody tr td:first-child .movement-arrow");
+    assert(arrow.textContent === "↓" && arrow.getAttribute("aria-label") === "Departed (permanent)" &&
+      frame.contentWindow.getComputedStyle(arrow).color === "rgb(173, 16, 42)", "Wrong permanent departure arrow");
+  });
   choose(period(), "Total");
   test("Career restores movements from all seasons below the timeline", () => assert(
     doc.querySelectorAll(".profile-movements tbody tr").length === 2 &&
@@ -847,9 +864,11 @@ try {
   const transferCheckbox = name => [...doc.querySelectorAll(".transfer-types label")].find(label => label.textContent === name)?.querySelector("input");
   test("Transfer history defaults to newest first and hides the all-season net", () => {
     const rows = [...doc.querySelectorAll("tbody tr")];
-    assert(rows[0].cells[3].textContent === "01/08/2026" && rows.at(-1).cells[3].textContent === "01/07/2023" &&
+    const headings = [...doc.querySelectorAll("thead th")].map(th => th.textContent.replace(/ [↕↑↓]$/, ""));
+    assert(headings.join("|") === "Player|Status|Club|Transfer Type|Fee|Date|Age|Years Active" &&
+      rows[0].cells[5].textContent === "01/08/2026" && rows.at(-1).cells[5].textContent === "01/07/2023" &&
       rows[0].querySelector('a[href="#player/1"]') && rows[0].querySelector("img") &&
-      rows[0].cells.length === 9 && !doc.querySelector(".transfer-totals"), "Incorrect transfer history");
+      rows[0].cells.length === 8 && !doc.querySelector(".transfer-totals"), "Incorrect transfer history");
     assert(["Transfer", "Loan", "Loan to Buy", "Free", "Released"].every(type => transferCheckbox(type).checked) &&
       !transferCheckbox("Promotion").checked && !rows.some(row => row.textContent.includes("Promotion")), "Wrong type defaults");
     assert(transferCheckbox("Swap").checked && rows.some(row => row.textContent.includes("Swap")), "Additional type was not selected");
@@ -858,19 +877,45 @@ try {
     const rows = [...doc.querySelectorAll("tbody tr")];
     assert(rows[0].cells[1].textContent === "On Loan" && rows.at(-1).cells[1].textContent === "Departed",
       "Incorrect current status");
+    const arrows = [rows[0], rows.find(row => row.cells[3].textContent === "Released"), rows.at(-1)]
+      .map(row => row.cells[0].querySelector(".movement-arrow"));
+    const style = frame.contentWindow.getComputedStyle;
+    assert(arrows.map(arrow => arrow.textContent).join("") === "↓↓↑" &&
+      arrows[0].getAttribute("aria-label") === "Departed (loan)" &&
+      arrows[1].getAttribute("aria-label") === "Departed (permanent)" &&
+      arrows[2].getAttribute("aria-label") === "Joined (permanent)" &&
+      [style(arrows[0]).color, style(arrows[1]).color, style(arrows[2]).color].join("|") ===
+        "rgb(181, 121, 0)|rgb(173, 16, 42)|rgb(23, 108, 56)", "Incorrect transfer arrows");
     const scroller = doc.querySelector(".profile-movements .table-scroll");
     assert(scroller.scrollWidth > scroller.clientWidth && doc.documentElement.scrollWidth <= doc.documentElement.clientWidth,
       "Transfer history overflows the page");
   });
+  test("Transfer player names and header stay pinned while scrolling on mobile", () => {
+    const scroller = doc.querySelector(".profile-movements .table-scroll");
+    const header = scroller.querySelector("thead th:first-child");
+    const name = scroller.querySelector("tbody tr:first-child td:first-child");
+    const status = scroller.querySelector("tbody tr:first-child td:nth-child(2)");
+    for (const width of [320, 390]) {
+      frame.style.width = `${width}px`;
+      scroller.scrollLeft = 0;
+      const before = [header, name, status].map(node => node.getBoundingClientRect().left);
+      scroller.scrollLeft = 180;
+      const after = [header, name, status].map(node => node.getBoundingClientRect().left);
+      assert(scroller.scrollLeft > 0 && Math.abs(after[0] - before[0]) < 1 &&
+        Math.abs(after[1] - before[1]) < 1 && after[2] < before[2] - 100,
+        `Player column is not pinned at ${width}px`);
+    }
+    scroller.scrollLeft = 0;
+  });
   test("Transfer columns sort chronologically and numerically", () => {
     const header = name => [...doc.querySelectorAll("thead button")].find(button => button.textContent.startsWith(name));
     header("Date").click();
-    assert(doc.querySelector("tbody tr").cells[3].textContent === "01/07/2023", "Dates do not sort chronologically");
+    assert(doc.querySelector("tbody tr").cells[5].textContent === "01/07/2023", "Dates do not sort chronologically");
     header("Fee").click();
-    assert(doc.querySelector("tbody tr").cells[6].textContent === "€1,200,000", "Fees do not sort numerically");
+    assert(doc.querySelector("tbody tr").cells[4].textContent === "€1,200,000", "Fees do not sort numerically");
     header("Fee").click();
-    assert(doc.querySelector("tbody tr").cells[6].textContent === "€0", "Fee sorting does not reverse");
-    for (const name of ["Player", "Status", "Movement", "From / To", "Age", "Transfer Type", "Years Active"]) {
+    assert(doc.querySelector("tbody tr").cells[4].textContent === "€0", "Fee sorting does not reverse");
+    for (const name of ["Player", "Status", "Club", "Age", "Transfer Type", "Years Active"]) {
       header(name).click();
       assert(header(name).closest("th").getAttribute("aria-sort") !== "none", `${name} is not sortable`);
     }
@@ -878,7 +923,7 @@ try {
   });
   choose(doc.querySelector(".section-heading select"), "25/26");
   test("Transfer season filters events and net still includes hidden promotion fees", () => assert(
-    [...doc.querySelectorAll("tbody tr")].map(row => row.cells[3].textContent).join() === "01/01/2026,01/07/2025" &&
+    [...doc.querySelectorAll("tbody tr")].map(row => row.cells[5].textContent).join() === "01/01/2026,01/07/2025" &&
     doc.querySelector(".transfer-totals").textContent.includes("-€1,000") &&
     doc.querySelector(".transfer-totals").textContent.includes("partial") &&
     frame.contentWindow.getComputedStyle(doc.querySelector(".transfer-totals")).color === "rgb(173, 16, 42)", "Incorrect seasonal movements or net"));
@@ -888,23 +933,23 @@ try {
   const seasonalNet = doc.querySelector(".transfer-totals").textContent;
   directionCheckbox("Joined").click();
   test("Departed includes loan departures but excludes returns", () => assert(
-    [...doc.querySelectorAll("tbody tr")].map(row => row.cells[2].textContent).join() === "Departed" &&
+    [...doc.querySelectorAll("tbody tr")].map(row => row.querySelector(".movement-arrow").getAttribute("aria-label")).join() === "Departed (loan)" &&
     doc.querySelector(".transfer-totals").textContent === seasonalNet, "Incorrect departed filter or net"));
   directionCheckbox("Departed").click();
   test("Neither movement selected shows no matching rows", () => assert(
     doc.querySelector("tbody").textContent.includes("No movements match"), "Movements shown with neither selected"));
   directionCheckbox("Joined").click();
   test("Joined includes loan returns but excludes loan departures", () => assert(
-    [...doc.querySelectorAll("tbody tr")].map(row => row.cells[2].textContent).join() === "Returned from loan" &&
+    [...doc.querySelectorAll("tbody tr")].map(row => row.querySelector(".movement-arrow").getAttribute("aria-label")).join() === "Returned from loan" &&
     doc.querySelector(".transfer-totals").textContent === seasonalNet, "Incorrect joined filter or net"));
   directionCheckbox("Departed").click();
   transferCheckbox("Promotion").click();
   test("Promotion filter includes matching movement without changing seasonal net", () => assert(
-    doc.querySelector("tbody tr").cells[3].textContent === "30/06/2026" &&
+    doc.querySelector("tbody tr").cells[5].textContent === "30/06/2026" &&
     doc.querySelector(".transfer-totals").textContent.includes("partial"), "Promotion filter changed the net"));
   transferCheckbox("Loan").click();
   test("Loan filter hides both loan movements and loan returns", () => assert(
-    [...doc.querySelectorAll("tbody tr")].every(row => !/loan/i.test(row.cells[7].textContent)), "Loan events remain visible"));
+    [...doc.querySelectorAll("tbody tr")].every(row => !/loan/i.test(row.cells[3].textContent)), "Loan events remain visible"));
   choose(doc.querySelector(".section-heading select"), "26/27");
   test("Positive seasonal net is green", () => assert(
     doc.querySelector(".transfer-totals").textContent.includes("+€1,500") &&

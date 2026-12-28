@@ -143,6 +143,11 @@ h3 { font-size: 14px; color: #333; }
 .profile-movements th { padding: 12px; }
 .profile-movements td { white-space: normal; min-width: 90px; }
 .profile-movements .profile-note { margin: 0; padding: 12px; }
+.movement-arrow { display: inline-block; margin-left: 6px; font-size: 18px; font-weight: 700; line-height: 1; -webkit-text-stroke: 0.8px currentColor; }
+.table-player .movement-arrow { margin-left: 0; }
+.movement-joined { color: #176c38; }
+.movement-departed { color: #ad102a; }
+.movement-loan { color: #b57900; }
 .movement-warning { color: #8f3120; }
 .profile-stats { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
 .profile-stats.profile-attributes { grid-template-columns: repeat(4, minmax(0, 1fr)); }
