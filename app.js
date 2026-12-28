@@ -1,8 +1,8 @@
-import { TIMELINES, HELP, LEADERBOARD_METRICS, loadWorkbook, cell, playerId, playerRoles, isMissing, sortRows, sortSquadRows, seasonLineups, seasonTitles, titleSeasons, formatSeason, academyPlayer, titleCase, awardTitle, youthId, linkedYouthTable, profileChartScale, statisticHighs, positionalRatingGroup } from "./data.js";
+import { TIMELINES, HELP, LEADERBOARD_METRICS, POSITION_ORDER, loadWorkbook, cell, playerId, playerRoles, rolesForRecords, profileComparison, isMissing, sortRows, sortSquadRows, seasonLineups, seasonTitles, titleSeasons, formatSeason, academyPlayer, titleCase, awardTitle, youthId, linkedYouthTable, profileChartScale, statisticHighs, positionalRatingGroup } from "./data.js";
 import { nationCode, nationFlag, nationName } from "./sandbox/nations.js";
 import { competitionGroup, createCellFormatter, ratingStyle } from "./formatting.js";
 import { clubPlayersForSandbox } from "./sandbox-roster.js";
-import { buildMovementHistories, applyActiveYears, applySeasonEndAges, applyCurrentAges, spreadsheetDate } from "./movements.js";
+import { buildMovementHistories, applyActiveYears, applySeasonEndAges, applyCurrentAges, spreadsheetDate, movementSeason, isFutureSeason, movementCategory, transferFee, transferNet } from "./movements.js";
 import { playerSnapshots } from "./season-snapshots.js";
 
 const view = document.querySelector("#view");
@@ -17,6 +17,16 @@ let query = "";
 let playerNames = new Map();
 let selectedTotsSeason;
 const selectedSquadSources = new Set(["Active squad", "On loan"]);
+const selectedRoleSources = new Set(["Active squad", "On loan"]);
+let selectedTransferSeason = "All";
+const transferTypes = ["Transfer", "Loan", "Loan to buy", "Free", "Promotion", "Released"];
+const selectedTransferTypes = new Set(transferTypes.filter(type => type !== "Promotion"));
+const selectedMovementDirections = new Set(["Joined", "Departed"]);
+const knownTransferTypes = new Set(transferTypes);
+let transferSortKey = "date";
+let transferSortDirection = "desc";
+let selectedRolePosition = "GK";
+let selectedRole = "";
 let selectedProfilePeriod = "Total";
 let selectedProfileMetric = "GL";
 let sandboxFrame;
@@ -160,7 +170,10 @@ function statusForSeason(id, season) {
 }
 
 function statusForPlayerTab(row, table) {
-  const id = playerId(row, table);
+  return currentStatus(playerId(row, table));
+}
+
+function currentStatus(id) {
   if (!id) return "Departed";
   const latest = workbook[seasons.at(-1)];
   const latestRow = findPlayerRow(latest, id);
@@ -235,6 +248,183 @@ function selectControl(label, options, value, onChange) {
   select.addEventListener("change", () => onChange(select.value));
   wrapper.append(el("span", "", titleCase(label)), select);
   return wrapper;
+}
+
+function sourceForRow(row, table) {
+  const currentStatus = playerStatus(row, table);
+  return academyPlayer(row, table) ? "Youth academy" : currentStatus === "Active" ? "Active squad" : currentStatus;
+}
+
+function playerSources(selected) {
+  const sources = el("fieldset", "player-sources");
+  sources.append(el("legend", "", "Player Source"));
+  for (const source of ["Active squad", "On loan", "Departed", "Youth academy"]) {
+    const label = el("label");
+    const checkbox = el("input");
+    checkbox.type = "checkbox";
+    checkbox.checked = selected.has(source);
+    checkbox.addEventListener("change", () => {
+      if (checkbox.checked) selected.add(source);
+      else selected.delete(source);
+      render();
+    });
+    label.append(checkbox, titleCase(source));
+    sources.append(label);
+  }
+  return sources;
+}
+
+function renderTransfers() {
+  const all = [...movementHistories].flatMap(([id, history]) => history.events.map(event => ({ ...event, id })))
+    .sort((a, b) => b.date - a.date);
+  const available = [...new Set([...seasons, ...all.map(event => movementSeason(event.date))])].sort().reverse();
+  if (selectedTransferSeason !== "All" && !available.includes(selectedTransferSeason)) selectedTransferSeason = "All";
+  const header = heading("Transfer History");
+  header.append(selectControl("Season", [["All", "All seasons"], ...available.map(season => [season, season])], selectedTransferSeason, value => {
+    selectedTransferSeason = value; render();
+  }));
+  const categories = [...new Set(all.map(event => movementCategory(event.transferType)))].filter(type => !transferTypes.includes(type)).sort();
+  for (const type of categories) {
+    if (!knownTransferTypes.has(type)) { knownTransferTypes.add(type); selectedTransferTypes.add(type); }
+  }
+  const filters = el("fieldset", "player-sources transfer-types");
+  filters.append(el("legend", "", "Transfer Type"));
+  for (const type of [...transferTypes, ...categories]) {
+    const label = el("label");
+    const checkbox = el("input");
+    checkbox.type = "checkbox";
+    checkbox.checked = selectedTransferTypes.has(type);
+    checkbox.addEventListener("change", () => {
+      if (checkbox.checked) selectedTransferTypes.add(type);
+      else selectedTransferTypes.delete(type);
+      render();
+    });
+    label.append(checkbox, titleCase(type));
+    filters.append(label);
+  }
+  view.append(filters);
+  const directions = el("fieldset", "player-sources movement-directions");
+  directions.append(el("legend", "", "Movement"));
+  for (const direction of ["Joined", "Departed"]) {
+    const label = el("label");
+    const checkbox = el("input");
+    checkbox.type = "checkbox";
+    checkbox.checked = selectedMovementDirections.has(direction);
+    checkbox.addEventListener("change", () => {
+      if (checkbox.checked) selectedMovementDirections.add(direction);
+      else selectedMovementDirections.delete(direction);
+      render();
+    });
+    label.append(checkbox, direction);
+    directions.append(label);
+  }
+  view.append(directions);
+  const seasonEvents = all.filter(event => selectedTransferSeason === "All" || movementSeason(event.date) === selectedTransferSeason);
+  if (selectedTransferSeason !== "All") {
+    const label = `${formatSeason(selectedTransferSeason)} net transfer gain/loss: `;
+    if (["23/24", "24/25"].includes(selectedTransferSeason)) {
+      view.append(el("div", "transfer-totals", `${label}N/A`));
+    } else {
+      const net = transferNet(seasonEvents);
+      const amount = new Intl.NumberFormat(undefined, { style: "currency", currency: "EUR", maximumFractionDigits: 0 }).format(net.total);
+      const text = `${label}${net.total > 0 ? "+" : ""}${amount}${net.unknown ? ` (partial; ${net.unknown} unknown ${net.unknown === 1 ? "fee" : "fees"})` : ""}`;
+      view.append(el("div", `transfer-totals${net.total < 0 ? " transfer-loss" : net.total > 0 ? " transfer-gain" : ""}`, text));
+    }
+  }
+  const events = seasonEvents.filter(event => selectedTransferTypes.has(movementCategory(event.transferType)) &&
+    selectedMovementDirections.has(event.kind === "Returned from loan" ? "Joined" : event.kind));
+  const invalidDates = [...movementHistories.values()].flatMap(history => history.issues).filter(issue => issue.startsWith("Invalid "));
+  if (invalidDates.length) view.append(el("p", "movement-warning", `${invalidDates.length} movement dates are invalid and omitted from transfer history.`));
+  const panel = el("section", "table-panel profile-movements");
+  const scroller = el("div", "table-scroll");
+  scroller.tabIndex = 0;
+  scroller.setAttribute("role", "region");
+  scroller.setAttribute("aria-label", "Transfer history. Scroll horizontally to see all columns.");
+  const table = el("table");
+  table.append(el("caption", "sr-only", "Transfer history"));
+  const head = el("thead");
+  const headingRow = el("tr");
+  const columns = [["name", "Player"], ["status", "Status"], ["kind", "Movement"], ["date", "Date"], ["club", "From / To"],
+    ["age", "Age"], ["fee", "Fee"], ["transferType", "Transfer Type"], ["yearsActive", "Years Active"]];
+  for (const [key, label] of columns) {
+    const th = el("th"); th.scope = "col";
+    th.setAttribute("aria-sort", key === transferSortKey ? transferSortDirection === "asc" ? "ascending" : "descending" : "none");
+    const button = el("button", "", `${label} ${key === transferSortKey ? transferSortDirection === "asc" ? "↑" : "↓" : "↕"}`);
+    button.addEventListener("click", () => {
+      transferSortDirection = key === transferSortKey ? transferSortDirection === "asc" ? "desc" : "asc" :
+        ["date", "fee", "yearsActive"].includes(key) ? "desc" : "asc";
+      transferSortKey = key;
+      render();
+    });
+    th.append(button); headingRow.append(th);
+  }
+  head.append(headingRow);
+  const body = el("tbody");
+  const rows = events.map(event => {
+    const person = findPlayerRow(workbook.Players, event.id);
+    const source = person ? workbook.Players : [workbook.Start, ...seasons.map(season => workbook[season])].find(table => findPlayerRow(table, event.id));
+    const record = person || (source && findPlayerRow(source, event.id));
+    const name = source ? cell(record, source, "Preferred Name").text || cell(record, source, "Name").text : `Player ${event.id}`;
+    return { ...event, name, status: currentStatus(event.id) };
+  });
+  const sortValue = event => {
+    if (transferSortKey === "fee") return transferFee(event.feeValue);
+    if (transferSortKey === "age") {
+      const age = event.age === "-" ? NaN : Number(event.age);
+      return Number.isFinite(age) ? age : null;
+    }
+    if (transferSortKey === "yearsActive") return event.kind === "Departed" ? null : event.yearsActive;
+    return event[transferSortKey];
+  };
+  const sorted = sortRows(rows.map(event => ({ event, sort: { value: sortValue(event) } })), "sort", transferSortDirection);
+  for (const { event } of sorted) {
+    const row = el("tr");
+    const identity = el("td"); identity.append(playerIdentity(event.id, event.name)); row.append(identity);
+    const status = el("td"); status.append(statusBadge(event.status)); row.append(status);
+    for (const value of [event.kind, event.dateText, event.club, event.age, event.fee, movementType(event.transferType),
+      event.kind === "Departed" || event.yearsActive === null ? "-" : event.yearsActive.toFixed(1)]) row.append(el("td", "", value));
+    body.append(row);
+  }
+  if (!events.length) {
+    const row = el("tr"); const empty = el("td", "empty", "No movements match the selected filters.");
+    empty.colSpan = columns.length; row.append(empty); body.append(row);
+  }
+  table.append(head, body); scroller.append(table); panel.append(scroller); view.append(panel);
+}
+
+function renderRoleIndex() {
+  const tables = [workbook.Start, ...seasons.map(season => workbook[season])];
+  const latest = tables.at(-1);
+  const records = playerRows(latest).rows.map(row => ({ row, table: latest, source: sourceForRow(row, latest) }));
+  const included = new Set(records.map(({ row, table }) => playerId(row, table)).filter(Boolean));
+  for (const table of [...tables.slice(0, -1)].reverse().concat(workbook.Players)) {
+    for (const row of playerRows(table).rows) {
+      const id = playerId(row, table);
+      if (id && !included.has(id)) { records.push({ row, table, source: "Departed" }); included.add(id); }
+    }
+  }
+  const labels = [...new Set(tables.flatMap(table => table.columns.map(column => column.label))
+    .filter(label => POSITION_ORDER.some(position => label.startsWith(`${position} `))))];
+  const roles = labels.filter(label => label.startsWith(`${selectedRolePosition} `)).sort();
+  if (!roles.includes(selectedRole)) selectedRole = roles[0] || "";
+  const header = heading("Role Index");
+  header.append(selectControl("Position", POSITION_ORDER.map(position => [position, position]), selectedRolePosition, value => {
+    selectedRolePosition = value; selectedRole = ""; render();
+  }), selectControl("Role", roles.map(role => [role, role.slice(selectedRolePosition.length + 1)]), selectedRole, value => {
+    selectedRole = value; render();
+  }));
+  view.append(playerSources(selectedRoleSources));
+  const columns = ["Cl #", "Name", "Status", "Selected Role", "Other Roles"].map((label, index) => ({ key: `r${index}`, label, type: index === 0 ? "number" : "string" }));
+  const rows = records.filter(record => selectedRoleSources.has(record.source)).flatMap(({ row, table, source }) => {
+    const id = playerId(row, table);
+    const playerRoleList = id ? playerRoles(tables, id) : rolesForRecords([{ row, table }]);
+    const match = playerRoleList.find(role => role.replace(/ \+{1,2}$/, "") === selectedRole);
+    if (!match) return [];
+    const name = cell(row, table, "Preferred Name").text || cell(row, table, "Name").text;
+    const values = [id ? Number(id) : null, name, source === "Active squad" ? "Active" : source, match, playerRoleList.filter(role => role !== match).join(", ")];
+    return [Object.fromEntries(values.map((value, index) => [columns[index].key, { value, text: value === null ? "" : String(value) }]))];
+  });
+  renderTable({ sheet: "Role_Index", columns, rows }, { caption: "Role index", defaultSort: "Name", defaultDirection: "asc", format: false });
 }
 
 function renderTable(table, { columns = table.columns, linkedNames = true, searchable = true, caption = "Spreadsheet data", format = true, defaultSort = null, defaultDirection = "desc", initialSort = null, toolsContent = null } = {}) {
@@ -652,11 +842,15 @@ function profileHonours(id, target = view, season = null) {
   }
   const honours = workbook.Player_Titles;
   const record = honours.rows.find(row => recordId(row, honours) === id);
-  const rows = [];
+  const rows = [{ honour: { value: "Titles", text: "Titles" }, count: { value: 0, text: "0" } }];
   if (record) {
     for (const label of ["TotS", "Titles", "Premier League", "Championship", "League One", "League Two", "Champions League", "Europa League", "Conference League", "FA Cup", "League Cup", "League Trophy", "Super Cup", "Community Shield"]) {
       const value = cell(record, honours, label);
-      if (typeof value.value === "number" && (value.value > 0 || ["TotS", "Titles"].includes(label))) rows.push({ honour: { value: label, text: label }, count: { value: value.value, text: value.text } });
+      if (typeof value.value === "number" && (value.value > 0 || ["TotS", "Titles"].includes(label))) {
+        const entry = { honour: { value: label, text: label }, count: { value: value.value, text: label === "Titles" && value.value === 0 ? "0" : value.text } };
+        if (label === "Titles") rows[0] = entry;
+        else rows.push(entry);
+      }
     }
   }
   const section = el("section", "detail-section honours-section");
@@ -714,8 +908,12 @@ function profileChart(seasonRecords, target) {
     section.replaceWith(profileChart(seasonRecords, target));
   }));
   section.append(header);
-  const points = seasonRecords.map(entry => ({ season: formatSeason(entry.season), ...cell(entry.row, entry.table, selectedProfileMetric) }));
-  const values = points.filter(point => typeof point.value === "number" && Number.isFinite(point.value));
+  const points = seasons.map(season => {
+    const entry = seasonRecords.find(record => record.season === season);
+    return { season: formatSeason(season), ...(entry ? cell(entry.row, entry.table, selectedProfileMetric) : { value: null, text: "" }) };
+  });
+  const averages = profileComparison(workbook, seasons, seasonRecords, selectedProfileMetric);
+  const values = [...points, ...averages].filter(point => typeof point.value === "number" && Number.isFinite(point.value));
   if (!values.length) {
     section.append(el("p", "empty", "No seasonal values recorded for this statistic."));
   } else {
@@ -733,11 +931,23 @@ function profileChart(seasonRecords, target) {
     const number = value => selectedProfileMetric === "MR" ? value.toFixed(1) :
       selectedProfileMetric === "CS%" ? `${Math.round(value * 100)}%` :
         new Intl.NumberFormat(undefined, { notation: wholeNumbers ? "standard" : "compact", maximumFractionDigits: wholeNumbers ? 0 : 2 }).format(value);
+    const averageNumber = value => selectedProfileMetric === "CS%" ? `${new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(value * 100)}%` :
+      new Intl.NumberFormat(undefined, { notation: ["Val", "Wage"].includes(selectedProfileMetric) ? "compact" : "standard", maximumFractionDigits: 2 }).format(value);
     for (const value of ticks) {
       svg.append(svgNode("line", { x1: 66, x2: 606, y1: y(value), y2: y(value), class: "chart-grid" }),
         svgNode("text", { x: 57, y: y(value) + 4, "text-anchor": "end", class: "chart-y-label" }, number(value)));
     }
     svg.append(svgNode("rect", { x: 66, y: 30, width: 540, height: 176, class: "chart-border" }));
+    let previousAverage = null;
+    averages.forEach((point, index) => {
+      if (point.value === null) { previousAverage = null; return; }
+      if (previousAverage) svg.append(svgNode("line", { x1: previousAverage.x, y1: previousAverage.y, x2: x(index), y2: y(point.value), class: "chart-average-line" }));
+      const description = `${formatSeason(point.season)} ${point.group} average: ${averageNumber(point.value)} (${point.count} players)`;
+      const dot = svgNode("circle", { cx: x(index), cy: y(point.value), r: 4, tabindex: "0", class: "chart-average-dot", "aria-label": description });
+      dot.append(svgNode("title", {}, description));
+      svg.append(dot);
+      previousAverage = { x: x(index), y: y(point.value) };
+    });
     let previous = null;
     points.forEach((point, index) => {
       const valid = typeof point.value === "number" && Number.isFinite(point.value);
@@ -752,12 +962,26 @@ function profileChart(seasonRecords, target) {
       previous = { x: x(index), y: y(point.value) };
     });
     section.append(svg);
-    const list = el("dl", "chart-values");
-    for (const point of points) {
+    const legend = el("div", "chart-legend");
+    for (const [label, dotClass] of [["Player", "chart-legend-player"], ["Position average", "chart-legend-average"]]) {
       const item = el("div");
-      item.append(el("dt", "", point.season), el("dd", "", isMissing(point.value) ? "—" : point.text));
-      list.append(item);
+      const dot = el("span", `chart-legend-dot ${dotClass}`);
+      dot.setAttribute("aria-hidden", "true");
+      item.append(dot, el("span", "", label));
+      legend.append(item);
     }
+    section.append(legend);
+    const list = el("dl", "chart-values");
+    points.forEach((point, index) => {
+      const item = el("div");
+      const average = averages[index];
+      const averageText = average.value === null ? "—" : averageNumber(average.value);
+      const value = el("dd");
+      value.append(el("span", "chart-player-value", isMissing(point.value) ? "—" : point.text),
+        document.createTextNode(" "), el("span", "chart-average-value", `(${averageText})`));
+      item.append(el("dt", "", point.season), value);
+      list.append(item);
+    });
     section.append(list);
   }
   target.append(section);
@@ -826,7 +1050,8 @@ function profile(id) {
 }
 
 function renderTeamOfSeason() {
-  const lineups = seasonLineups(workbook.TotS, workbook);
+  const currentDate = spreadsheetDate(cell(workbook.Settings.rows[0], workbook.Settings, "Current date").value);
+  const lineups = seasonLineups(workbook.TotS, workbook).filter(lineup => !isFutureSeason(lineup.season, currentDate));
   const header = heading("Season Awards");
   if (!lineups.length) {
     view.append(el("p", "empty", "No Team of the Season records found."));
@@ -842,7 +1067,7 @@ function renderTeamOfSeason() {
     const columns = [table.columns[0],
       ...awards.columns.slice(1).map(column => ({ ...column, key: `award-${column.key}`, group: "Season Awards" })),
       ...table.columns.slice(1).map(column => ({ ...column, group: "Team of the Season" }))];
-    const rows = table.rows.map(row => {
+    const rows = table.rows.filter(row => !isFutureSeason(cell(row, table, "Season").value, currentDate)).map(row => {
       const season = cell(row, table, "Season").value;
       const awardRow = awards.rows.find(entry => cell(entry, awards, "Season").value === season);
       return { ...row, ...Object.fromEntries(awards.columns.slice(1).map(column =>
@@ -933,33 +1158,18 @@ function render() {
     const header = heading("Squad");
     header.append(selectControl("Season", [...seasons].reverse().map(season => [season, season]).concat([["Start", "Start"]]), selectedSeason, value => { selectedSeason = value; render(); }));
     const roster = playerRows(workbook[selectedSeason]);
-    const rows = roster.rows.filter(row => {
-      const currentStatus = playerStatus(row, roster);
-      const source = academyPlayer(row, roster) ? "Youth academy" : currentStatus === "Active" ? "Active squad" : currentStatus;
-      return selectedSquadSources.has(source);
-    });
+    const rows = roster.rows.filter(row => selectedSquadSources.has(sourceForRow(row, roster)));
     const table = withStatus({ ...roster, rows }, row => playerStatus(row, roster));
-    const sources = el("fieldset", "player-sources");
-    sources.append(el("legend", "", "Player Source"));
-    for (const source of ["Active squad", "On loan", "Departed", "Youth academy"]) {
-      const label = el("label");
-      const checkbox = el("input");
-      checkbox.type = "checkbox";
-      checkbox.checked = selectedSquadSources.has(source);
-      checkbox.addEventListener("change", () => {
-        if (checkbox.checked) selectedSquadSources.add(source);
-        else selectedSquadSources.delete(source);
-        render();
-      });
-      label.append(checkbox, titleCase(source));
-      sources.append(label);
-    }
-    view.append(sources);
+    view.append(playerSources(selectedSquadSources));
     const compact = ["Pl #", "Sq #", "Name", "Nat", "Age", "AN", "Pos1", "Pos2", "Pos3", "Pos4", "Ovr", "Pot", "Gr", "SM", "WF", "AP", "GL", "AS", "CS", "MR", "GL/G", "AS/G", "CS%", "Cnt YR", "Val", "Value", "CV", "Wage", "CW", "Inj Wks", "Status"];
     const initialSquadSort = rows => sortSquadRows(rows, roster, row => playerStatus(row, roster));
     const squadColumns = table.columns.filter(column => compact.includes(column.label) && (column.label !== "AN" || !table.columns.some(entry => entry.label === "Age")))
       .map(column => column.label === "AN" ? { ...column, label: "Age" } : column);
     renderTable(table, { columns: squadColumns, caption: `Squad ${formatSeason(selectedSeason)}`, initialSort: initialSquadSort });
+  } else if (route === "transfers") {
+    renderTransfers();
+  } else if (route === "roles") {
+    renderRoleIndex();
   } else if (route === "builder") {
     heading("Squad Builder");
     const latestSeason = seasons.at(-1);
@@ -1006,12 +1216,22 @@ function render() {
       const incomplete = [...movementHistories.values()].filter(history => history.issues.length).length;
       if (incomplete) view.append(el("p", "profile-note movement-warning", `Years active is unavailable for ${incomplete} players with incomplete movement records. Open a player profile for details.`));
     }
-    if (route === "youth") table = linkedYouthTable(table, workbook.Players);
+    if (route === "youth") {
+      const youth = linkedYouthTable(table, workbook.Players);
+      table = withStatus(youth, row => {
+        const id = playerId(row, youth);
+        return id ? currentStatus(id) : "Unknown";
+      });
+    }
     if (route === "career") {
+      table = withStatus(table, row => statusForPlayerTab(row, workbook.Players_Stats));
       renderPlayerStats(table);
       return;
     }
     if (route === "honours") {
+      const titles = table.columns.find(column => column.label === "Titles");
+      if (titles) table = { ...table, rows: table.rows.map(row => isMissing(row[titles.key]?.value) || row[titles.key]?.value === 0
+        ? { ...row, [titles.key]: { value: 0, text: "0" } } : row) };
       const groups = ["league", "continental", "cup", "one-off"];
       table = { ...table, columns: [...table.columns.filter(column => !competitionGroup(column.label)),
         ...groups.flatMap(group => table.columns.filter(column => competitionGroup(column.label) === group))] };

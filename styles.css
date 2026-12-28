@@ -32,6 +32,9 @@ select { padding: 10px 35px 10px 12px; background: white; border: 1px solid #ccc
 .player-sources { display: flex; flex-wrap: wrap; gap: 10px 20px; margin: 0 0 16px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 6px; font-size: 12px; }
 .player-sources legend { padding: 0 5px; font-size: 11px; font-weight: 600; color: #686868; }
 .player-sources label { display: flex; align-items: center; gap: 7px; cursor: pointer; }
+.transfer-totals { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 0 0 16px; font-size: 13px; font-weight: 600; }
+.transfer-gain { color: #176c38; }
+.transfer-loss { color: #ad102a; }
 input[type=checkbox] { accent-color: var(--accent); }
 .table-panel { border: 1px solid var(--line); border-radius: 7px; background: white; overflow: hidden; margin-bottom: 22px; }
 .table-tools { display: flex; justify-content: flex-end; align-items: center; padding: 12px 16px; }
@@ -55,6 +58,7 @@ th.name-column { z-index: 3; }
 .status-on-loan { background: #fff0cd; color: #815500; }
 .status-departed { background: #f3dedd; color: #902c2b; }
 .status-youth-academy { background: #e6e1f7; color: #574695; }
+.status-unknown { background: #eee; color: #626262; }
 .season-indicator { display: inline-block; width: 9px; height: 9px; margin-left: 8px; border-radius: 50%; vertical-align: middle; }
 .season-indicator.status-active { background: #269349; }
 .season-indicator.status-on-loan { background: #d79b17; }
@@ -170,7 +174,16 @@ th .title-icon { margin-right: 6px; }
 .chart-border { fill: none; stroke: #333; stroke-width: 1.5; }
 .chart-line { stroke: #c8102e; stroke-width: 3; }
 .chart-dot { fill: #ad102a; stroke: white; stroke-width: 1.5; }
+.chart-average-line { stroke: #777; stroke-width: 3; }
+.chart-average-dot { fill: #777; stroke: white; stroke-width: 1.5; }
+.chart-legend { margin: 0; padding: 0 20px 10px; color: #626262; font-size: 12px; }
+.chart-legend > div { display: flex; align-items: center; gap: 7px; }
+.chart-legend-dot { width: 9px; height: 9px; border-radius: 50%; }
+.chart-legend-player { background: #ad102a; }
+.chart-legend-average { background: #777; }
 .chart-values { display: flex; flex-wrap: wrap; gap: 12px 20px; margin: 0; padding: 0 20px 20px; }
+.chart-player-value { color: #ad102a; font-weight: 700; }
+.chart-average-value { color: #777; font-weight: 700; }
 @media (max-width: 900px) {
   .player-stats-layout, .season-awards-layout { grid-template-columns: minmax(0, 1fr); }
   .player-stats-heading { grid-template-columns: minmax(0, 1fr); }

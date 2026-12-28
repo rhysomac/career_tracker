@@ -42,7 +42,7 @@ for (const sheet of ["GL_Timeline", "AS_Timeline", "CS_Timeline"]) {
 }
 fixtures.Players.rows.push({ c: [2, "Cup Champion", "Cup Champion", 22, "Y", "R", "Test Club"].map(v => ({ v })) });
 fixtures.Player_Titles = table(["Cl #", "Name", "TotS", "Titles", "League Two", "FA Cup"],
-  [[1, "Test Player", 1, 2, 1, 1], [2, "Cup Champion", 15, 15, 0, 15], [3, "No Selections", 0, 0, 0, 0]]);
+  [[1, "Test Player", 1, 2, 1, 1], [2, "Cup Champion", 15, 15, 0, 15], [3, "No Selections", 0, "-", 0, 0]]);
 fixtures.Players.rows.push({ c: [3, "No Selections", "No Selections", 22, "Y", "R", "Test Club"].map(v => ({ v })) });
 fixtures.TotS.cols.push({ id: "D", label: "GK", type: "number" });
 fixtures.TotS.rows.forEach(row => row.c.push({ v: 2 }));
@@ -53,7 +53,8 @@ fixtures.Titles_Timeline.rows[0].c.splice(9, 0, ...winningSeasons.slice(2).map(v
 fixtures.Titles_Timeline.rows[1].c.splice(9, 0, ...Array.from({ length: 13 }, () => ({ v: 0 })));
 fixtures.Titles_Timeline.rows.push({ c: [2, "Cup Champion", null, null, 0, 0, 0, ...Array(15).fill(1), 15].map(v => ({ v })) });
 fixtures.Team_Stats = table(["Season", "Division", "W%", "League", "UCL", "FA Cup", "Super Cup", "C. Shield"],
-  [["25/26", "League Two", 0.5, 1, "-", "Final", "-", null], ["26/27", "League One", 0.6, null, "Winner", "-", "Winner", "-"]]);
+  [["25/26", "League Two", 0.5, 1, "-", "Final", "-", null], ["26/27", "League One", 0.6, null, "Winner", "-", "Winner", "-"],
+    ["27/28", "Future League", null, null, null, null, null, null]]);
 const addFields = (sheet, labels, values) => {
   const fixture = fixtures[sheet];
   const offset = fixture.cols.length;
@@ -71,9 +72,16 @@ fixtures.Start = table(["Cl #", "Name", ...movementLabels],
     [34, "Snapshot Goalkeeper"], [35, "Missing Latest Position"], [47, "New Signing"]]);
 addFields("Start", ["CB Defender", "RB Wingback", "GK Goalkeeper"],
   [["+", "+", null], [null, null, "+"], [], ["+", null, null]]);
+for (const [label, value] of [["Join Date", "01/06/2025"], ["Join Fee", "€0"], ["Join Type", "Swap"]]) {
+  fixtures.Start.rows[3].c[fixtures.Start.cols.findIndex(column => column.label === label)] = { v: value };
+}
+for (const [label, value] of [["Join Date", "01/07/2023"], ["Join Fee", "€0"], ["Join Type", "Free"]]) {
+  fixtures.Start.rows[1].c[fixtures.Start.cols.findIndex(column => column.label === label)] = { v: value };
+}
 addFields("25/26", ["CB Defender", "ST Poacher"], [["++", "+"]]);
 addFields("26/27", ["CB Defender", "ST Poacher", "RM Winger"], [[null, null, "+"]]);
-addFields("25/26", movementLabels, [["01/01/2025", "Test Club", 25, "€1,200,000", null, "01/07/2025", "Loan Club", 25, "€0", "Loan 6m"]]);
+fixtures["26/27"].rows[1].c[fixtures["26/27"].cols.findIndex(column => column.label === "CB Defender")] = { v: "+" };
+addFields("25/26", movementLabels, [["01/01/2025", "Test Club", 25, "€1,200,000", null, "01/07/2025", "Loan Club", 25, null, "Loan 6m"]]);
 addFields("26/27", movementLabels, [[null, null, null, null, null, "01/08/2026", "Second Loan Club", 26, "€0", "Loan 1yr"]]);
 addFields("25/26", ["SM", "WF"], [[3, 4]]);
 addFields("26/27", ["SM", "WF"], [[5, 2]]);
@@ -83,13 +91,14 @@ fixtures.Players.rows.push({ c: fixtures.Players.cols.map(column => ({ v: ({
   "Cl #": 4, "Preferred Name": "Boundary Player", "Full Name": "Boundary Player",
 })[column.label] ?? null })) });
 fixtures.Start.rows.push({ c: fixtures.Start.cols.map(column => ({ v: ({
-  "Cl #": 4, Name: "Boundary Player", "Join Date": "30/06/2026",
+  "Cl #": 4, Name: "Boundary Player", "Join Date": "30/06/2026", "Join Fee": "€1,000", "Join Type": "Promotion",
 })[column.label] ?? null })) });
 for (const season of ["25/26", "26/27"]) {
   fixtures[season].rows.push({ c: fixtures[season].cols.map(column => ({ v: ({
     "Cl #": 4, Name: "Boundary Player",
     "Dep Date": season === "26/27" ? "01/07/2026" : null,
-    "Dep Type": season === "26/27" ? "Transfer" : null,
+    "Dep Type": season === "26/27" ? "Released" : null,
+    "Dep Fee": season === "26/27" ? "€1,500" : null,
   })[column.label] ?? null })) });
 }
 addFields("26/27", ["Pl #"], [[7], [8], [9]]);
@@ -498,9 +507,9 @@ try {
   frame.style.width = "1200px";
   await new Promise(resolve => setTimeout(resolve, 50));
   const lineupSeason = doc.querySelector("#view select");
-  test("Season Awards options show newest seasons after Timeline", () => assert(
-    [...lineupSeason.options].slice(0, 3).map(option => option.value).join("|") === "Timeline|39/40|38/39",
-    "Season Awards seasons are not newest first"));
+  test("Season Awards options include the current season but no future seasons", () => assert(
+    [...lineupSeason.options].map(option => option.value).join("|") === "Timeline|26/27|25/26",
+    "Wrong Season Awards seasons"));
   lineupSeason.value = "25/26"; lineupSeason.dispatchEvent(new frame.contentWindow.Event("change"));
   test("Team of the Season heading uses expanded years", () => assert(doc.querySelector(".formation-title").textContent === "2025-26", "Short season heading"));
   test("Team of the Season uses IDs for displayed names, links and photos", () => {
@@ -555,8 +564,10 @@ try {
   choose(doc.querySelector("#view select"), "Timeline");
   test("Season Awards Timeline joins eleven positions and six awards without duplicate seasons", () => assert(
     doc.querySelectorAll('th[scope="col"]').length === 18 &&
-    doc.querySelectorAll("tbody tr").length === 15 &&
+    doc.querySelectorAll("tbody tr").length === 2 &&
     doc.querySelector("tbody").textContent.includes("Test Player") &&
+    doc.querySelector("tbody").textContent.includes("2026-27") &&
+    !doc.querySelector("tbody").textContent.includes("2027-28") &&
     doc.querySelector("tbody img"), "Wrong awards timeline"));
   test("Timeline places awards before positions under a clear Team of the Season group", () => {
     const columns = [...doc.querySelectorAll('th[scope="col"] button')].map(button => button.textContent.replace(/ [↕↑↓]$/, ""));
@@ -582,6 +593,25 @@ try {
     doc.querySelector('.career-table thead th:first-child[aria-sort="ascending"] button')?.textContent.endsWith("↑") &&
     doc.querySelector('.career-table tbody tr:first-child a[href="#player/1"]'),
     "Player Stats did not default to ascending club number"));
+  test("Player Stats shows current sortable statuses after the name", () => {
+    const table = doc.querySelector(".career-table");
+    const headings = [...table.querySelectorAll("th")];
+    const nameIndex = headings.findIndex(th => th.textContent.startsWith("Name"));
+    const statusIndex = headings.findIndex(th => th.textContent.startsWith("Status"));
+    const player = table.querySelector('a[href="#player/1"]').closest("tr");
+    const champion = table.querySelector('a[href="#player/2"]').closest("tr");
+    assert(statusIndex === nameIndex + 1 && player.cells[statusIndex].textContent === "On Loan" &&
+      champion.cells[statusIndex].textContent === "Active", "Incorrect current status");
+    headings[statusIndex].querySelector("button").click();
+    assert(headings[statusIndex].getAttribute("aria-sort") === "ascending", "Status is not sortable");
+  });
+  frame.style.width = "320px";
+  await new Promise(resolve => setTimeout(resolve, 50));
+  test("Player Stats scrolls within its table on mobile", () => {
+    const scroller = doc.querySelector(".career-table .table-scroll");
+    assert(scroller.scrollWidth > scroller.clientWidth && doc.documentElement.scrollWidth <= doc.documentElement.clientWidth,
+      "Player Stats overflows the page");
+  });
   frame.style.width = "1200px";
   await new Promise(resolve => setTimeout(resolve, 50));
   test("Player Stats and Stats Leaderboard headings and column headers align exactly", () => {
@@ -631,6 +661,10 @@ try {
   frame.contentWindow.location.hash = "#team";
   await new Promise(resolve => setTimeout(resolve, 50));
   test("Team stats is renamed Club Stats", () => assert(doc.querySelector("h2").textContent === "Club Stats", "Wrong club page heading"));
+  test("Club Stats still includes future seasons", () => assert(
+    doc.querySelector("tbody").textContent.includes("2026-27") &&
+    doc.querySelector("tbody").textContent.includes("2027-28") &&
+    doc.querySelector("tbody").textContent.includes("Future League"), "Club seasons were filtered"));
   test("Club competitions use neutral group separators without coloured stripes", () => {
     for (const label of ["League", "UCL", "FA Cup", "Super Cup", "C. Shield"]) {
       const index = [...doc.querySelectorAll("th")].findIndex(th => th.textContent.startsWith(label));
@@ -716,6 +750,8 @@ try {
   test("No Team of the Season selections does not invent a season history", () => assert(
     !doc.querySelector(".tots-seasons") && doc.querySelector(".profile-honour-totals").textContent.includes("Selections0"),
     "Unexpected selection history"));
+  test("Missing career title totals show zero", () => assert(
+    doc.querySelector(".profile-honour-totals").textContent.includes("Total Titles0"), "Missing zero titles"));
   frame.contentWindow.location.hash = "#player/4";
   await new Promise(resolve => setTimeout(resolve, 50));
   choose(period(), "25/26");
@@ -741,6 +777,15 @@ try {
       rows[0].querySelector('img[src*="players/001"]') &&
       rows[1].querySelector('a[href="#player/2"]')?.textContent === "Old Champion Name" &&
       !rows[2].querySelector("a"), "Graduates were not joined by youth number");
+  });
+  test("YA Graduates shows current statuses and leaves unmatched youth unknown", () => {
+    const rows = [...doc.querySelectorAll("tbody tr")];
+    const headings = [...doc.querySelectorAll("thead th")];
+    const index = headings.findIndex(th => th.textContent.startsWith("Status"));
+    assert(index > 0 && rows.map(row => row.cells[index].textContent).join("|") === "On Loan|Active|Unknown",
+      "Wrong graduate statuses");
+    headings[index].querySelector("button").click();
+    assert(headings[index].getAttribute("aria-sort") === "ascending", "Status is not sortable");
   });
   test("Club number first sorts ascending when switching from another column", () => {
     const club = doc.querySelector("th button");
@@ -780,6 +825,120 @@ try {
     doc.querySelector(".player-snapshot") && !doc.querySelector(".current-position-indicator") &&
     doc.querySelector(".profile-roles").textContent.includes("No roles recorded."),
     "Unexpected current position marker"));
+  test("Missing honours records still show zero total titles", () => assert(
+    doc.querySelector(".profile-honour-totals").textContent.includes("Total Titles0"), "Missing zero titles"));
+  frame.contentWindow.location.hash = "#player/1";
+  await new Promise(resolve => setTimeout(resolve, 50));
+  test("Timeline includes accessible position averages for eligible players", () => assert(
+    doc.querySelectorAll(".chart-average-dot").length === 2 &&
+    doc.querySelector(".chart-average-dot").getAttribute("aria-label").includes("Winger average") &&
+    [...doc.querySelectorAll(".chart-legend > div")].map(item => item.textContent).join("|") === "Player|Position average", "Missing comparison line or legend"));
+  test("Timeline values show red player values and grey averages in brackets", () => {
+    const value = doc.querySelector(".chart-values dd");
+    const player = value.querySelector(".chart-player-value");
+    const average = value.querySelector(".chart-average-value");
+    const styles = frame.contentWindow.getComputedStyle;
+    assert(value.textContent === "10 (10)" && styles(player).color === "rgb(173, 16, 42)" &&
+      styles(average).color === "rgb(119, 119, 119)" && Number(styles(player).fontWeight) >= 700 &&
+      Number(styles(average).fontWeight) >= 700, "Unexpected chart values or styles");
+  });
+  frame.contentWindow.location.hash = "#transfers";
+  await new Promise(resolve => setTimeout(resolve, 50));
+  const transferCheckbox = name => [...doc.querySelectorAll(".transfer-types label")].find(label => label.textContent === name)?.querySelector("input");
+  test("Transfer history defaults to newest first and hides the all-season net", () => {
+    const rows = [...doc.querySelectorAll("tbody tr")];
+    assert(rows[0].cells[3].textContent === "01/08/2026" && rows.at(-1).cells[3].textContent === "01/07/2023" &&
+      rows[0].querySelector('a[href="#player/1"]') && rows[0].querySelector("img") &&
+      rows[0].cells.length === 9 && !doc.querySelector(".transfer-totals"), "Incorrect transfer history");
+    assert(["Transfer", "Loan", "Loan to Buy", "Free", "Released"].every(type => transferCheckbox(type).checked) &&
+      !transferCheckbox("Promotion").checked && !rows.some(row => row.textContent.includes("Promotion")), "Wrong type defaults");
+    assert(transferCheckbox("Swap").checked && rows.some(row => row.textContent.includes("Swap")), "Additional type was not selected");
+  });
+  test("Transfer history shows current status rather than the movement's historic status", () => {
+    const rows = [...doc.querySelectorAll("tbody tr")];
+    assert(rows[0].cells[1].textContent === "On Loan" && rows.at(-1).cells[1].textContent === "Departed",
+      "Incorrect current status");
+    const scroller = doc.querySelector(".profile-movements .table-scroll");
+    assert(scroller.scrollWidth > scroller.clientWidth && doc.documentElement.scrollWidth <= doc.documentElement.clientWidth,
+      "Transfer history overflows the page");
+  });
+  test("Transfer columns sort chronologically and numerically", () => {
+    const header = name => [...doc.querySelectorAll("thead button")].find(button => button.textContent.startsWith(name));
+    header("Date").click();
+    assert(doc.querySelector("tbody tr").cells[3].textContent === "01/07/2023", "Dates do not sort chronologically");
+    header("Fee").click();
+    assert(doc.querySelector("tbody tr").cells[6].textContent === "€1,200,000", "Fees do not sort numerically");
+    header("Fee").click();
+    assert(doc.querySelector("tbody tr").cells[6].textContent === "€0", "Fee sorting does not reverse");
+    for (const name of ["Player", "Status", "Movement", "From / To", "Age", "Transfer Type", "Years Active"]) {
+      header(name).click();
+      assert(header(name).closest("th").getAttribute("aria-sort") !== "none", `${name} is not sortable`);
+    }
+    header("Date").click();
+  });
+  choose(doc.querySelector(".section-heading select"), "25/26");
+  test("Transfer season filters events and net still includes hidden promotion fees", () => assert(
+    [...doc.querySelectorAll("tbody tr")].map(row => row.cells[3].textContent).join() === "01/01/2026,01/07/2025" &&
+    doc.querySelector(".transfer-totals").textContent.includes("-€1,000") &&
+    doc.querySelector(".transfer-totals").textContent.includes("partial") &&
+    frame.contentWindow.getComputedStyle(doc.querySelector(".transfer-totals")).color === "rgb(173, 16, 42)", "Incorrect seasonal movements or net"));
+  const directionCheckbox = name => [...doc.querySelectorAll(".movement-directions label")].find(label => label.textContent === name).querySelector("input");
+  test("Both movement directions are selected by default", () => assert(
+    directionCheckbox("Joined").checked && directionCheckbox("Departed").checked, "Wrong movement defaults"));
+  const seasonalNet = doc.querySelector(".transfer-totals").textContent;
+  directionCheckbox("Joined").click();
+  test("Departed includes loan departures but excludes returns", () => assert(
+    [...doc.querySelectorAll("tbody tr")].map(row => row.cells[2].textContent).join() === "Departed" &&
+    doc.querySelector(".transfer-totals").textContent === seasonalNet, "Incorrect departed filter or net"));
+  directionCheckbox("Departed").click();
+  test("Neither movement selected shows no matching rows", () => assert(
+    doc.querySelector("tbody").textContent.includes("No movements match"), "Movements shown with neither selected"));
+  directionCheckbox("Joined").click();
+  test("Joined includes loan returns but excludes loan departures", () => assert(
+    [...doc.querySelectorAll("tbody tr")].map(row => row.cells[2].textContent).join() === "Returned from loan" &&
+    doc.querySelector(".transfer-totals").textContent === seasonalNet, "Incorrect joined filter or net"));
+  directionCheckbox("Departed").click();
+  transferCheckbox("Promotion").click();
+  test("Promotion filter includes matching movement without changing seasonal net", () => assert(
+    doc.querySelector("tbody tr").cells[3].textContent === "30/06/2026" &&
+    doc.querySelector(".transfer-totals").textContent.includes("partial"), "Promotion filter changed the net"));
+  transferCheckbox("Loan").click();
+  test("Loan filter hides both loan movements and loan returns", () => assert(
+    [...doc.querySelectorAll("tbody tr")].every(row => !/loan/i.test(row.cells[7].textContent)), "Loan events remain visible"));
+  choose(doc.querySelector(".section-heading select"), "26/27");
+  test("Positive seasonal net is green", () => assert(
+    doc.querySelector(".transfer-totals").textContent.includes("+€1,500") &&
+    frame.contentWindow.getComputedStyle(doc.querySelector(".transfer-totals")).color === "rgb(23, 108, 56)", "Gain missing or wrong colour"));
+  for (const [season, display] of [["24/25", "2024-25"], ["23/24", "2023-24"]]) {
+    choose(doc.querySelector(".section-heading select"), season);
+    test(`${display} net is N/A while movements remain visible`, () => {
+      const total = doc.querySelector(".transfer-totals");
+      assert(total.textContent === `${display} net transfer gain/loss: N/A` &&
+        !total.classList.contains("transfer-loss") && !total.classList.contains("transfer-gain") &&
+        doc.querySelector("tbody tr a"), "Expected neutral N/A and visible movement");
+    });
+  }
+  frame.contentWindow.location.hash = "#roles";
+  await new Promise(resolve => setTimeout(resolve, 50));
+  choose(doc.querySelectorAll(".section-heading select")[0], "CB");
+  test("Role index filters players by position, role and default sources", () => assert(
+    doc.querySelectorAll(".player-sources input:checked").length === 2 &&
+    doc.querySelector("tbody").textContent.includes("Test Player") &&
+    !doc.querySelector("tbody").textContent.includes("Academy Only") &&
+    doc.querySelector("tbody").textContent.includes("CB Defender ++") &&
+    doc.querySelector("tbody").textContent.includes("RM Winger +"), "Missing role or other roles"));
+  [...doc.querySelectorAll(".player-sources label")].find(label => label.textContent === "Youth Academy").querySelector("input").click();
+  test("Role index can include unlinked academy players without inventing profile links", () => {
+    const row = [...doc.querySelectorAll("tbody tr")].find(row => row.textContent.includes("Academy Only"));
+    assert(row && !row.querySelector("a") && row.textContent.includes("CB Defender +"), "Missing or incorrectly linked academy player");
+  });
+  frame.contentWindow.location.hash = "#honours";
+  await new Promise(resolve => setTimeout(resolve, 50));
+  test("Honours table displays zero for missing total titles", () => {
+    const row = [...doc.querySelectorAll("tbody tr")].find(row => row.textContent.includes("No Selections"));
+    const index = [...doc.querySelectorAll("thead th")].findIndex(th => th.textContent.startsWith("Titles"));
+    assert(row.cells[index].textContent === "0", "Missing title count is not zero");
+  });
 } catch (error) { results.push(`FAIL Profile checks: ${error.message}`); }
 document.querySelector("#results").textContent = results.join("\n");
 document.title = results.some(result => result.startsWith("FAIL")) ? "FAIL" : "PASS";

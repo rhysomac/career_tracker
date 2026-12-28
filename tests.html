@@ -5,10 +5,10 @@
 <h1>Data tests</h1>
 <pre id="results">Running…</pre>
 <script type="module">
-import { parseResponse, normalizeTable, sortRows, sortSquadRows, cell, playerId, playerRoles, FORMATION, POSITION_ORDER, TIMELINES, HELP, seasonLineups, seasonTitles, titleSeasons, formatSeason, createSeasonStatTimeline, academyPlayer, titleCase, awardTitle, linkedYouthTable, profileChartScale, statisticHighs, positionalRatingGroup } from "./data.js";
+import { parseResponse, normalizeTable, sortRows, sortSquadRows, cell, playerId, playerRoles, profileComparison, comparisonGroup, FORMATION, POSITION_ORDER, TIMELINES, HELP, seasonLineups, seasonTitles, titleSeasons, formatSeason, createSeasonStatTimeline, academyPlayer, titleCase, awardTitle, linkedYouthTable, profileChartScale, statisticHighs, positionalRatingGroup } from "./data.js";
 import { competitionGroup, createCellFormatter } from "./formatting.js";
 import { clubPlayersForSandbox } from "./sandbox-roster.js";
-import { spreadsheetDate, buildMovementHistories, applyActiveYears, applySeasonEndAges, applyCurrentAges } from "./movements.js";
+import { spreadsheetDate, buildMovementHistories, applyActiveYears, applySeasonEndAges, applyCurrentAges, movementSeason, isFutureSeason, movementCategory, transferNet } from "./movements.js";
 import { playerSnapshots } from "./season-snapshots.js";
 import { FORMATION as BUILDER_FORMATION } from "./sandbox/model.js";
 const results = [];
@@ -63,6 +63,39 @@ function fixture(sheet, labels, rows) {
     rows: rows.map(row => ({ c: row.map(value => ({ v: value })) })),
   }, sheet);
 }
+test("Transfer seasons use July boundaries and net includes fees but not loan returns", () => {
+  const events = [
+    { kind: "Joined", feeValue: 1200000, transferType: "Transfer" },
+    { kind: "Departed", feeValue: "€1,500,000", transferType: "Transfer" },
+    { kind: "Departed", feeValue: 10000, transferType: "Loan 1yr" },
+    { kind: "Returned from loan", feeValue: null, transferType: "Loan return" },
+    { kind: "Joined", feeValue: null, transferType: "Transfer" },
+  ];
+  const net = transferNet(events);
+  return movementSeason(Date.UTC(2026, 5, 30)) === "25/26" &&
+    movementSeason(Date.UTC(2026, 6, 1)) === "26/27" && net.total === 310000 && net.unknown === 1;
+});
+test("Future seasons start on July 1 of the in-game year", () =>
+  isFutureSeason("26/27", Date.UTC(2026, 5, 30)) &&
+  !isFutureSeason("26/27", Date.UTC(2026, 6, 1)) &&
+  !isFutureSeason("25/26", Date.UTC(2026, 6, 1)) &&
+  isFutureSeason("27/28", Date.UTC(2026, 6, 1)));
+test("Transfer types group loan durations and returns while retaining other types", () =>
+  ["Transfer", "Loan 6m", "Loan 1yr", "Loan 2yr", "Loan return", "Loan to buy", "Free", "Promotion", "Released", "Swap", "-"]
+    .map(movementCategory).join("|") === "Transfer|Loan|Loan|Loan|Loan|Loan to buy|Free|Promotion|Released|Swap|Unspecified");
+test("Position averages use ten appearances, exact values and positions before a new signing", () => {
+  const labels = ["Cl #", "Pos1", "AP", "GL"];
+  const first = fixture("25/26", labels, [[1, "RB", 10, 2], [2, "LB", 15, 5], [3, "RB", 9, 100], [4, "CB", 20, 50]]);
+  const second = fixture("26/27", labels, [[5, "LB", 4, 1], [6, "RB", 10, 6], [7, "CB", 10, 3]]);
+  const third = fixture("27/28", labels, [[5, "CB", 11, 3], [8, "CB", 10, null]]);
+  const records = [{ season: "26/27", row: second.rows[0], table: second }, { season: "27/28", row: third.rows[0], table: third }];
+  const comparison = profileComparison({ "25/26": first, "26/27": second, "27/28": third }, ["25/26", "26/27", "27/28"], records, "GL");
+  return comparison.map(point => point.value).join() === "3.5,6,3" &&
+    comparison.map(point => point.count).join() === "2,1,1" &&
+    comparison.map(point => point.group).join() === "Fullback,Fullback,Centre back" &&
+    comparisonGroup("GK") === "Goalkeeper" && comparisonGroup("CM") === "Attacking midfielder" &&
+    comparisonGroup("LW") === "Winger";
+});
 test("Roles carry forward by club ID, retain upgrades, and exclude future seasons", () => {
   const labels = ["Cl #", "Name", "CB Defender", "ST Poacher", "CM Holding"];
   const start = fixture("Start", labels, [[1, "Original name", "+", null, null], [2, "Same name", null, "+", null]]);

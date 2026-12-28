@@ -111,6 +111,7 @@ export function buildMovementHistories(workbook, seasons) {
           club: text(cell(row, table, `${prefix} ${clubField}`)),
           age: text(cell(row, table, `${prefix} Age`)),
           fee: text(cell(row, table, `${prefix} Fee`)),
+          feeValue: cell(row, table, `${prefix} Fee`).value,
           transferType: text(cell(row, table, `${prefix} Type`)),
           yearsActive: null,
         };
@@ -119,6 +120,7 @@ export function buildMovementHistories(workbook, seasons) {
           for (const field of ["club", "age", "fee", "transferType"]) {
             if (duplicate[field] === "-") duplicate[field] = event[field];
           }
+          if (isMissing(duplicate.feeValue)) duplicate.feeValue = event.feeValue;
         } else history.events.push(event);
       }
     }
@@ -178,6 +180,42 @@ export function buildMovementHistories(workbook, seasons) {
     if (!history.issues.length) history.totalYears = total;
   }
   return histories;
+}
+
+export function movementSeason(date) {
+  const value = new Date(date);
+  const year = value.getUTCFullYear() - (value.getUTCMonth() < 6 ? 1 : 0);
+  return `${String(year % 100).padStart(2, "0")}/${String((year + 1) % 100).padStart(2, "0")}`;
+}
+
+export function isFutureSeason(season, currentDate) {
+  const match = /^(\d{2})\/\d{2}$/.exec(String(season));
+  return match ? Date.UTC(2000 + Number(match[1]), 6, 1) > currentDate : false;
+}
+
+export function movementCategory(type) {
+  const value = String(type ?? "").trim();
+  if (!value || value === "-") return "Unspecified";
+  if (/loan/i.test(value)) return /buy|purchase/i.test(value) ? "Loan to buy" : "Loan";
+  return ({ transfer: "Transfer", free: "Free", promotion: "Promotion", released: "Released" })[value.toLowerCase()] || value;
+}
+
+export function transferFee(raw) {
+  const amount = typeof raw === "number" ? raw :
+    typeof raw === "string" && /^\s*[€£$]?\s*[\d,]+(?:\.\d+)?\s*$/.test(raw) ? Number(raw.replace(/[€£$,\s]/g, "")) : NaN;
+  return Number.isFinite(amount) && amount >= 0 ? amount : null;
+}
+
+export function transferNet(events) {
+  let total = 0;
+  let unknown = 0;
+  for (const event of events) {
+    if (event.kind === "Returned from loan" || /loan return/i.test(event.transferType)) continue;
+    const amount = transferFee(event.feeValue);
+    if (amount === null) { unknown++; continue; }
+    total += event.kind === "Departed" ? amount : -amount;
+  }
+  return { total, unknown };
 }
 
 export function applyActiveYears(workbook, histories) {

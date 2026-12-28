@@ -223,10 +223,13 @@ export function playerId(row, table) {
 }
 
 export function playerRoles(tables, id) {
+  return rolesForRecords(tables.map(table => ({ table, row: table.rows.find(entry => playerId(entry, table) === id) })));
+}
+
+export function rolesForRecords(records) {
   const roles = new Map();
   let positions = [];
-  for (const table of tables) {
-    const row = table.rows.find(entry => playerId(entry, table) === id);
+  for (const { table, row } of records) {
     if (!row) continue;
     const recordedPositions = [1, 2, 3, 4].map(index => cell(row, table, `Pos${index}`).text.trim().toUpperCase())
       .filter(position => POSITION_ORDER.includes(position));
@@ -236,7 +239,7 @@ export function playerRoles(tables, id) {
       const value = row[column.key]?.value;
       if (isMissing(value)) continue;
       const level = String(value).trim();
-      if (!/^\+{1,2}$/.test(level)) throw new Error(`Invalid role level in ${table.sheet}, ${column.label}, player ${id}: ${value}`);
+      if (!/^\+{1,2}$/.test(level)) throw new Error(`Invalid role level in ${table.sheet}, ${column.label}, player ${playerId(row, table) ?? cell(row, table, "Name").text}: ${value}`);
       if (level.length > (roles.get(column.label)?.length || 0)) roles.set(column.label, level);
     }
   }
@@ -246,6 +249,31 @@ export function playerRoles(tables, id) {
     const rightPosition = right.split(" ", 1)[0];
     return order.indexOf(leftPosition) - order.indexOf(rightPosition) || left.localeCompare(right);
   }).map(([label, level]) => `${label} ${level}`);
+}
+
+export function comparisonGroup(position) {
+  return ({
+    GK: "Goalkeeper", RB: "Fullback", LB: "Fullback", CB: "Centre back",
+    CDM: "Defensive midfielder", RM: "Winger", LM: "Winger", RW: "Winger", LW: "Winger",
+    CM: "Attacking midfielder", CAM: "Attacking midfielder", ST: "Striker",
+  })[String(position ?? "").trim().toUpperCase()] || null;
+}
+
+export function profileComparison(workbook, seasons, seasonRecords, metric) {
+  const positions = seasons.map(season => {
+    const record = seasonRecords.find(entry => entry.season === season);
+    return record ? comparisonGroup(cell(record.row, record.table, "Pos1").value) : null;
+  });
+  return seasons.map((season, index) => {
+    const group = positions[index] || positions.slice(0, index).reverse().find(Boolean) ||
+      positions.slice(index + 1).find(Boolean) || null;
+    const table = workbook[season];
+    const values = table.rows.filter(row => comparisonGroup(cell(row, table, "Pos1").value) === group &&
+      typeof cell(row, table, "AP").value === "number" && cell(row, table, "AP").value >= 10)
+      .map(row => cell(row, table, metric).value)
+      .filter(value => typeof value === "number" && Number.isFinite(value));
+    return { season, group, value: group && values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null, count: values.length };
+  });
 }
 
 export function academyPlayer(row, table) {
